@@ -10,6 +10,7 @@ A privacy-first desktop Linux distribution based on **Debian 13 (trixie)** with 
 KodaOS is the main product of **KodaCell**, an independent software project founded by Lorenzo Valente. Commercial name: **KodaOS 1.0**. Current technical version: **1.0.3**.
 
 - Website: https://kodacell.vercel.app
+- Coming from Windows? Migration guide: https://kodacell.vercel.app/windows-to-linux
 - Contact: kodacell.info@gmail.com
 
 ![KodaOS desktop](assets/shot-desktop.png)
@@ -115,6 +116,7 @@ You can inspect, build, and modify the sources. See the `LICENSE` file in this r
 - Sources: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.3-sorgenti.tar.gz
 - YouTube: https://www.youtube.com/@kodacell
 - TikTok: https://www.tiktok.com/@kodacell_official
+- Windows to Linux guide: https://kodacell.vercel.app/windows-to-linux (Italian: https://kodacell.vercel.app/passare-da-windows-a-linux)
 - Contact: kodacell.info@gmail.com
 
 ## Honest limits
@@ -166,7 +168,7 @@ Software libero GPL. Sorgenti pubbliche: https://pub-ed2bdd355faa470a91cfe6feccc
 
 ### Link
 
-Sito: https://kodacell.vercel.app | YouTube: https://www.youtube.com/@kodacell | TikTok: https://www.tiktok.com/@kodacell_official | Contatto: kodacell.info@gmail.com
+Sito: https://kodacell.vercel.app | Guida Windows → Linux: https://kodacell.vercel.app/passare-da-windows-a-linux | YouTube: https://www.youtube.com/@kodacell | TikTok: https://www.tiktok.com/@kodacell_official | Contatto: kodacell.info@gmail.com
 
 ### Limiti onesti
 
