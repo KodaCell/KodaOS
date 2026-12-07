@@ -1,0 +1,10 @@
+#!/bin/sh
+# Solo in macchina virtuale: senza adattatore wireless crea due radio
+# virtuali, così Impostazioni > Wi-Fi resta disponibile. Su hardware reale
+# non tocca nulla, per non interferire con l'adattatore vero.
+systemd-detect-virt --quiet || exit 0
+for d in /sys/class/net/*; do
+    [ -d "$d/wireless" ] && exit 0
+done
+modprobe mac80211_hwsim radios=2 2>/dev/null || true
+exit 0

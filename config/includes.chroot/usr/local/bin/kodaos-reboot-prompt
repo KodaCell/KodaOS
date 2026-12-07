@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+# KodaOS 1.0 — finestra "Riavvio necessario" dopo un aggiornamento.
+# Viene aperta da Impostazioni quando kodaos-update termina con il codice 10.
+# In una sessione live non c'e' countdown: le modifiche restano solo in RAM.
+import os
+import subprocess
+
+import gi
+
+gi.require_version('Gtk', '4.0')
+from gi.repository import Gio, GLib, Gtk
+
+IS_LIVE = any(os.path.exists(p) for p in ('/run/live/medium', '/lib/live/mount/medium'))
+COUNT = 40
+
+
+def reboot_now(*_args):
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        bus.call_sync('org.freedesktop.login1', '/org/freedesktop/login1',
+                      'org.freedesktop.login1.Manager', 'Reboot',
+                      GLib.Variant('(b)', (False,)), None,
+                      Gio.DBusCallFlags.NONE, 10000, None)
+    except Exception:
+        subprocess.Popen(['systemctl', 'reboot'])
+
+
+class Prompt(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id='com.kodacell.RebootPrompt')
+        self.remaining = COUNT
+        self.timer = None
+
+    def do_activate(self):
+        win = Gtk.ApplicationWindow(application=self, title='Riavvio necessario')
+        win.set_default_size(470, -1)
+        win.set_resizable(False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                      margin_top=26, margin_bottom=22,
+                      margin_start=26, margin_end=26)
+        title = Gtk.Label(label='Aggiornamento completato', xalign=0)
+        title.add_css_class('title-2')
+        box.append(title)
+        self.sub = Gtk.Label(xalign=0, wrap=True)
+        self.sub.add_css_class('dim-label')
+        if IS_LIVE:
+            self.sub.set_text('Sessione live: al riavvio le modifiche non vengono '
+                              'salvate. Riavvia comunque?')
+        else:
+            self.sub.set_text('Il dispositivo si riavvierà tra %d secondi per '
+                              'applicare le modifiche.' % COUNT)
+        box.append(self.sub)
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8,
+                          halign=Gtk.Align.END, margin_top=6)
+        later = Gtk.Button(label='Più tardi')
+        later.connect('clicked', lambda *_: self._dismiss())
+        now = Gtk.Button(label='Riavvia ora')
+        now.add_css_class('suggested-action')
+        now.connect('clicked', lambda *_: reboot_now())
+        actions.append(later)
+        actions.append(now)
+        box.append(actions)
+        win.set_child(box)
+        win.present()
+        if not IS_LIVE:
+            self.timer = GLib.timeout_add_seconds(1, self._tick)
+
+    def _tick(self):
+        self.remaining -= 1
+        if self.remaining <= 0:
+            reboot_now()
+            return GLib.SOURCE_REMOVE
+        self.sub.set_text('Il dispositivo si riavvierà tra %d secondi per '
+                          'applicare le modifiche.' % self.remaining)
+        return GLib.SOURCE_CONTINUE
+
+    def _dismiss(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = None
+        self.quit()
+
+
+if __name__ == '__main__':
+    try:
+        Prompt().run(None)
+    except Exception:
+        print('Riavvio necessario per applicare le modifiche.')

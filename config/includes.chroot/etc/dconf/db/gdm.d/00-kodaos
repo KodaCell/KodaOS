@@ -1,0 +1,18 @@
+# KodaOS 1.0 — GDM (schermata di accesso) · KodaCell · Lorenzo Valente
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/kodaos/kodaos-dark.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/kodaos/kodaos-dark.jpg'
+picture-options='zoom'
+primary-color='#050712'
+secondary-color='#1a2a6c'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/kodaos/kodaos-lock.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/kodaos/kodaos-lock.jpg'
+picture-options='zoom'
+
+[org/gnome/login-screen]
+banner-message-enable=true
+banner-message-text='KodaOS 1.0 — KodaCell · ideato e realizzato da Lorenzo Valente'
+disable-user-list=false

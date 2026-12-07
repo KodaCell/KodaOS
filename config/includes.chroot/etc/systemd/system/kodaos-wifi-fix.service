@@ -1,0 +1,14 @@
+[Unit]
+Description=KodaOS Wi-Fi USB (alimentazione, driver e segnale)
+After=systemd-udevd.service NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStartPre=-/usr/sbin/rfkill unblock all
+ExecStart=/usr/local/sbin/kodaos-wifi-fix
+TimeoutStartSec=60
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

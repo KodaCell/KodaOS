@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=KodaOS Display
+Comment=Imposta la risoluzione virtuale piu adatta
+Exec=/usr/local/bin/kodaos-display
+OnlyShowIn=GNOME;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

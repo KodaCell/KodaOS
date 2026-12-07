@@ -1,0 +1,7 @@
+[Unit]
+Description=KodaOS account password state
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kodaos-account-state

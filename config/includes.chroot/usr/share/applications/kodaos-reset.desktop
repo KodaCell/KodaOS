@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ripristina KodaOS
+Comment=Riporta il sistema alle impostazioni iniziali · KodaCell · Lorenzo Valente
+Exec=/usr/local/bin/kodaos-reset
+Icon=kodaos-logo
+Terminal=false
+Categories=Settings;System;
+Keywords=reset;ripristina;cancella;fabbrica;impostazioni;settings;
+StartupNotify=true

@@ -1,0 +1,59 @@
+#!/bin/sh
+# Prepara l'utente della sessione live KodaOS: password nota, nome e avatar.
+# Eseguito sia dal servizio kodaos-user-setup sia dal componente live-config 0900-kodaos.
+USER_NAME="${1:-koda}"
+LOG=/run/kodaos-live-user.log
+
+log() {
+    echo "$(date '+%F %T') $*" >> "$LOG"
+}
+
+attempt=0
+while ! id "$USER_NAME" >/dev/null 2>&1; do
+    attempt=$((attempt + 1))
+    if [ "$attempt" -ge 60 ]; then
+        log "utente $USER_NAME non presente, esco"
+        exit 0
+    fi
+    sleep 0.5
+done
+
+for group in audio video netdev bluetooth plugdev cdrom floppy scanner lp sudo; do
+    if getent group "$group" >/dev/null 2>&1; then
+        usermod -aG "$group" "$USER_NAME" 2>/dev/null || true
+    fi
+done
+
+usermod -c "Utente KodaOS" "$USER_NAME" 2>/dev/null || true
+
+if [ -d /run/live/medium ] || [ -d /lib/live/mount/medium ]; then
+    if echo "$USER_NAME:koda" | chpasswd 2>>"$LOG"; then
+        log "password live impostata per $USER_NAME"
+    else
+        log "chpasswd fallito per $USER_NAME"
+    fi
+fi
+
+mkdir -p /var/lib/AccountsService/users /var/lib/AccountsService/icons
+if [ -f /usr/share/pixmaps/kodaos-logo.png ]; then
+    cp -f /usr/share/pixmaps/kodaos-logo.png "/var/lib/AccountsService/icons/$USER_NAME" 2>/dev/null || true
+    chmod 644 "/var/lib/AccountsService/icons/$USER_NAME" 2>/dev/null || true
+    ICON="/var/lib/AccountsService/icons/$USER_NAME"
+else
+    ICON=""
+fi
+
+{
+    echo "[User]"
+    echo "Language=it_IT.UTF-8"
+    echo "XSession=gnome"
+    echo "SystemAccount=false"
+    echo "RealName=Utente KodaOS"
+    echo "FullName=Utente KodaOS"
+    [ -n "$ICON" ] && echo "Icon=$ICON"
+} > "/var/lib/AccountsService/users/$USER_NAME"
+chmod 644 "/var/lib/AccountsService/users/$USER_NAME" 2>/dev/null || true
+chown root:root "/var/lib/AccountsService/users/$USER_NAME" 2>/dev/null || true
+
+log "utente $USER_NAME configurato: $(passwd -S "$USER_NAME" 2>/dev/null | awk '{print $2}')"
+exit 0

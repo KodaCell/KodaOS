@@ -1,0 +1,7 @@
+{
+  "uuid": "koda-no-overview@kodacell.com",
+  "name": "KodaOS",
+  "description": "Menu KodaOS con logo, cambio utente e avvio diretto senza panoramica.",
+  "shell-version": ["48"],
+  "version": 4
+}

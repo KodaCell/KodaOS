@@ -1,0 +1,6 @@
+#!/bin/sh
+# Primo avvio della sessione: installer se richiesto, altrimenti configurazione iniziale.
+if grep -qw 'kodaos.install=1' /proc/cmdline; then
+    exec /usr/local/bin/kodaos-install
+fi
+exec /usr/local/bin/kodaos-setup --autostart

@@ -1,0 +1,58 @@
+#!/bin/sh
+# KodaOS - orologio con Windows installato.
+# Windows tiene l'orologio hardware (RTC) nell'ora locale, Linux invece lo
+# legge come UTC: su un PC in dual-boot l'ora risulta avanti di un fuso
+# (in Italia 01:06 invece di 00:06). Se troviamo Windows, passiamo l'RTC
+# in modalita' locale una volta sola; senza Windows non tocchiamo nulla.
+
+MARK=/var/lib/kodaos-clock
+[ -f "$MARK" ] && exit 0
+
+if [ "$(tail -n 1 /etc/adjtime 2>/dev/null)" = "LOCAL" ]; then
+    mkdir -p "$(dirname "$MARK")" 2>/dev/null
+    : > "$MARK" 2>/dev/null
+    exit 0
+fi
+
+command -v lsblk >/dev/null 2>&1 || exit 0
+
+MOUNT=/run/kodaos-clock
+mkdir -p "$MOUNT" 2>/dev/null || exit 0
+
+found=0
+for dev in $(lsblk -rno NAME,FSTYPE 2>/dev/null | awk '$2=="vfat"||$2=="ntfs"||$2=="ntfs3"{print "/dev/"$1}'); do
+    umount "$MOUNT" 2>/dev/null
+    mount -o ro "$dev" "$MOUNT" 2>/dev/null || continue
+    if [ -d "$MOUNT/EFI/Microsoft" ] || [ -d "$MOUNT/Windows/System32" ] || [ -d "$MOUNT/windows/System32" ]; then
+        found=1
+    fi
+    umount "$MOUNT" 2>/dev/null
+    [ "$found" = 1 ] && break
+done
+rmdir "$MOUNT" 2>/dev/null
+
+mkdir -p "$(dirname "$MARK")" 2>/dev/null
+
+if [ "$found" = 0 ]; then
+    : > "$MARK" 2>/dev/null
+    exit 0
+fi
+
+if ! timedatectl set-local-rtc 1 --adjust-system-clock 2>/dev/null; then
+    printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime
+    if command -v hwclock >/dev/null 2>&1; then
+        hwclock --hctosys 2>/dev/null || true
+    else
+        # Senza hwclock: l'ora di sistema e' stata letta dall'RTC come UTC,
+        # quindi la riportiamo indietro dello scarto del fuso locale.
+        off=$(date +%z)
+        sign=${off%???}
+        hh=$(echo "$off" | cut -c2-3)
+        mm=$(echo "$off" | cut -c4-5)
+        sec=$(( (${hh#0} * 60 + ${mm#0}) * 60 ))
+        [ "$sign" = "-" ] && sec=$(( -sec ))
+        date -s "@$(( $(date +%s) - sec ))" >/dev/null 2>&1 || true
+    fi
+fi
+: > "$MARK" 2>/dev/null
+exit 0

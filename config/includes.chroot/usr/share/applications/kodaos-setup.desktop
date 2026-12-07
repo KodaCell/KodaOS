@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Configurazione iniziale
+Comment=Configura KodaOS: lingua, tastiera, rete, aspetto e privacy
+Exec=/usr/local/bin/kodaos-setup
+Icon=kodaos-logo
+Terminal=false
+Categories=Settings;System;
+Keywords=kodaos;setup;configurazione;benvenuto;
+StartupNotify=true

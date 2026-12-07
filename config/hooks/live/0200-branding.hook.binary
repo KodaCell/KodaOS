@@ -1,0 +1,42 @@
+#!/bin/sh
+set -e
+
+# KodaOS: menu di avvio brandizzato, timeout di 2 secondi.
+
+sed -i 's/^timeout .*/timeout 20/' isolinux/isolinux.cfg
+sed -i 's/^menu title .*/menu title KodaOS 1.0 by KodaCell/' isolinux/menu.cfg
+sed -i 's/menu tabmsg .*/menu tabmsg Premi INVIO per avviare, TAB per modificare/' isolinux/stdmenu.cfg
+sed -i 's/Live system (amd64 fail-safe mode)/Avvia in modalita sicura/' isolinux/live.cfg
+sed -i 's/Live system (amd64)/Avvia KodaOS 1.0/' isolinux/live.cfg
+
+if [ -f boot/splash-640.png ]; then
+    cp boot/splash-640.png isolinux/splash.png
+fi
+
+if [ -f boot/splash-800.png ]; then
+    cp boot/splash-800.png boot/grub/splash.png
+fi
+
+sed -i 's/^set default=0/set default=0\nset timeout=2/' boot/grub/config.cfg
+sed -i 's/Live system (amd64 fail-safe mode)/KodaOS 1.0 (modalita sicura)/' boot/grub/grub.cfg
+sed -i 's/Live system (amd64)/KodaOS 1.0 (Live)/' boot/grub/grub.cfg
+
+# Voce "Installa KodaOS su disco" nel menu di avvio
+cat >> isolinux/live.cfg <<'EOF'
+
+label kodaos-install
+	menu label ^Installa KodaOS su disco
+	linux /live/vmlinuz
+	initrd /live/initrd.img
+	append boot=live components quiet splash plymouth.enable=1 noeject autologin username=koda hostname=kodaos locales=it_IT.UTF-8 keyboard-layouts=it timezone=Europe/Rome kodaos.install=1
+EOF
+
+KERNEL=$(basename "$(ls live/vmlinuz-* | head -n 1)")
+INITRD=$(basename "$(ls live/initrd.img-* | head -n 1)")
+cat >> boot/grub/grub.cfg <<EOF
+
+menuentry "Installa KodaOS su disco" {
+	linux	/live/$KERNEL boot=live components quiet splash plymouth.enable=1 noeject autologin username=koda hostname=kodaos locales=it_IT.UTF-8 keyboard-layouts=it timezone=Europe/Rome kodaos.install=1
+	initrd	/live/$INITRD
+}
+EOF

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tutte le app
+Comment=Griglia applicazioni KodaOS
+Exec=/usr/local/bin/kodaos-appgrid
+Icon=kodaos-logo
+Terminal=false
+Categories=System;Utility;
+X-GNOME-UsesNotifications=true
+NoDisplay=false
+StartupNotify=true

@@ -1,0 +1,190 @@
+#!/bin/sh
+set -e
+
+# Lingua, tastiera, fuso orario
+# Tutte le lingue supportate da Debian in UTF-8: la Configurazione iniziale le elenca tutte.
+sed -i 's/^# *\([a-zA-Z0-9_@.-]*\.UTF-8 UTF-8\)/\1/' /etc/locale.gen || true
+grep -q '^it_IT.UTF-8 UTF-8' /etc/locale.gen || echo 'it_IT.UTF-8 UTF-8' >> /etc/locale.gen
+grep -q '^en_US.UTF-8 UTF-8' /etc/locale.gen || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+locale-gen
+update-locale LANG=it_IT.UTF-8 LANGUAGE=it_IT:it LC_ALL=
+
+cat > /etc/default/keyboard <<'EOF'
+XKBMODEL="pc105"
+XKBLAYOUT="it"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+EOF
+
+ln -sf /usr/share/zoneinfo/Europe/Rome /etc/localtime
+echo "Europe/Rome" > /etc/timezone
+
+# Impostazioni di sistema GNOME
+dconf update
+
+# Plymouth con il logo KodaCell (rigenera anche l'initrd)
+plymouth-set-default-theme -R kodacell || { plymouth-set-default-theme kodacell; update-initramfs -u -k all || true; }
+
+# Servizi
+systemctl enable NetworkManager.service gdm3.service bluetooth.service cups.socket kodaos-user-setup.service kodaos-radio.service kodaos-wifi-demo.service kodaos-clock.service kodaos-wifi-fix.service accounts-daemon.service kodaos-account-state.timer 2>/dev/null || true
+systemctl set-default graphical.target || true
+systemctl disable ssh.service cups.service ModemManager.service 2>/dev/null || true
+systemctl mask systemd-networkd-wait-online.service NetworkManager-wait-online.service 2>/dev/null || true
+
+# Wi-Fi: NetworkManager avvia wpa_supplicant via D-Bus. Se il servizio è
+# mascherato l'adattatore Wi-Fi resta inutilizzabile su hardware reale.
+systemctl unmask wpa_supplicant.service 2>/dev/null || true
+rm -f /etc/systemd/system/wpa_supplicant.service
+systemctl enable wpa_supplicant.service 2>/dev/null || true
+
+# Bluetooth: accendi il controller appena viene rilevato
+if [ -f /etc/bluetooth/main.conf ]; then
+    sed -i 's/^#\?AutoEnable=.*/AutoEnable=true/' /etc/bluetooth/main.conf || true
+fi
+
+# Account online (Google/Gmail): il pannello non serve su KodaOS
+rm -f /usr/share/applications/gnome-online-accounts-panel.desktop
+
+# Una sola app Impostazioni (quella di KodaOS): via i duplicati
+# arrivati dai pacchetti GNOME e KDE.
+rm -f /usr/share/applications/systemsettings.desktop \
+      /usr/share/applications/kdesystemsettings.desktop \
+      /usr/share/applications/org.gnome.Settings.desktop \
+      /usr/share/applications/gnome-control-center.desktop
+
+# Avvio rapido: nessuna manutenzione pianificata durante il boot
+systemctl disable apt-daily.timer apt-daily-upgrade.timer man-db.timer \
+    e2scrub_reap.service fstrim.timer dpkg-db-backup.timer fwupd-refresh.timer 2>/dev/null || true
+
+# Sudo senza password per l'utente live
+echo 'koda ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/90-kodaos
+chmod 440 /etc/sudoers.d/90-kodaos
+
+# Permessi asset
+chmod -R a+rX /usr/share/kodaos /usr/share/backgrounds/kodaos 2>/dev/null || true
+chmod 755 /usr/local/sbin/kodaos-user-setup /usr/local/sbin/kodaos-live-user /usr/local/sbin/kodaos-account-state /usr/local/sbin/kodaos-wifi-demo /usr/local/sbin/kodaos-radio-setup /usr/local/sbin/kodaos-clock-setup /usr/local/sbin/kodaos-wifi-fix /usr/local/sbin/kodaos-cleanup-live-user /usr/local/sbin/kodaos-empty-password /usr/local/bin/kodaos-display /usr/local/bin/kodaos-session-settings /usr/local/bin/kodacell /usr/local/bin/kodaos-setup /usr/local/bin/kodaos-askpass /usr/local/bin/kodaos-install /usr/local/bin/kodaos-firstrun /usr/local/bin/kodaos-reset /usr/local/bin/kodaos-brand-account /usr/local/bin/kodaos-windows /usr/local/bin/kodaos-settings /usr/local/bin/kodaos-antivirus /usr/local/bin/kodaos-appgrid /usr/local/bin/kodaos-theme /usr/local/bin/kodaos-theme-sync /usr/local/bin/gnome-control-center 2>/dev/null || true
+chmod 755 /usr/lib/live/config/0900-kodaos 2>/dev/null || true
+chmod 644 /usr/lib/kodaos/*.py 2>/dev/null || true
+
+# Schema GSettings di KodaOS (widget, blocco schermo, sfondi)
+glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
+
+# PAM locale: conferma password per ripristino, cambio password e blocco.
+cat > /etc/pam.d/kodaos-auth <<'EOF'
+# KodaOS - autenticazione locale dell'utente
+@include common-auth
+@include common-account
+EOF
+chmod 644 /etc/pam.d/kodaos-auth
+
+# KodaGuard: le definizioni si aggiornano su richiesta, non a ogni avvio.
+systemctl disable clamav-freshclam.service 2>/dev/null || true
+if [ -f /etc/clamav/freshclam.conf ]; then
+    sed -i 's/^#\?Checks .*/Checks 2/' /etc/clamav/freshclam.conf || true
+fi
+
+# Banner KodaCell in ogni terminale interattivo
+if ! grep -q "KodaOS 1.0 - KodaCell" /etc/bash.bashrc 2>/dev/null; then
+    cat >> /etc/bash.bashrc <<'EOF'
+
+# KodaOS 1.0 - KodaCell
+printf '\033[38;5;39mKodaOS 1.0\033[0m \033[38;5;99m- KodaCell\033[0m · ideato e realizzato da \033[1mLorenzo Valente\033[0m\n'
+printf 'Digita \033[1mkodacell\033[0m per il logo KodaCell.\n\n'
+EOF
+fi
+
+# App Windows: Wine 10 a 64 bit. Installato senza raccomandati per evitare
+# PlayOnLinux, q4wine e componenti KDE che non servono a KodaOS.
+if ! command -v wine >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wine || true
+fi
+
+# Wine a 32 bit: molti programmi Windows sono ancora i386.
+if ! dpkg --print-foreign-architectures | grep -qx i386; then
+    dpkg --add-architecture i386
+    apt-get update || true
+fi
+if ! dpkg -s wine32:i386 >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wine32:i386 || true
+fi
+
+# Desktop DING: voce "Aggiungi widget" nel menu del tasto destro.
+python3 - <<'PY' 2>/dev/null || true
+import io
+import os
+
+path = '/usr/share/gnome-shell/extensions/ding@rastersoft.com/app/desktopManager.js'
+marker = 'KodaOS: aggiungi widget dal menu del desktop'
+anchor = "        this._menu.get_style_context().add_class('desktopmenu');"
+widgets = [
+    ('clock', 'Orologio'),
+    ('worldclock', 'Orologio mondiale'),
+    ('calendar', 'Calendario'),
+    ('countdown', 'Conto alla rovescia'),
+    ('system', 'Sistema'),
+    ('battery', 'Batteria'),
+    ('cpu', 'Processore'),
+    ('memory', 'Memoria'),
+    ('disk', 'Spazio disco'),
+    ('network', 'Rete'),
+    ('uptime', 'Tempo di attività'),
+    ('sensors', 'Sensori'),
+    ('trash', 'Cestino'),
+    ('processes', 'Processi'),
+    ('notes', 'Note'),
+    ('todo', 'Attività'),
+    ('timer', 'Timer'),
+    ('stopwatch', 'Cronometro'),
+    ('calculator', 'Calcolatrice'),
+    ('converter', 'Convertitore'),
+    ('quick', 'Azioni rapide'),
+    ('shortcuts', 'Scorciatoie'),
+    ('users', 'Utente'),
+    ('quote', 'Citazione del giorno'),
+    ('media', 'Lettore musicale'),
+    ('screenshot', 'Screenshot'),
+]
+if os.path.exists(path):
+    with io.open(path, encoding='utf-8') as handle:
+        source = handle.read()
+    if marker not in source and anchor in source:
+        rows = ',\n'.join("            ['%s', '%s']" % (key, label) for key, label in widgets)
+        block = """        // KodaOS: aggiungi widget dal menu del desktop
+        let kodaWidgetList = [
+%s
+        ];
+        let kodaWidgetMenu = new Gtk.Menu();
+        let kodaWidgetSettings = imports.gi.Gio.Settings.new('org.gnome.shell.extensions.koda-widgets');
+        for (let kodaWidget of kodaWidgetList) {
+            let kodaItem = new Gtk.CheckMenuItem();
+            kodaItem.set_label(kodaWidget[1]);
+            kodaItem.set_active(kodaWidgetSettings.get_strv('enabled').includes(kodaWidget[0]));
+            kodaItem.connect('toggled', () => {
+                let kodaValues = kodaWidgetSettings.get_strv('enabled');
+                let kodaPresent = kodaValues.includes(kodaWidget[0]);
+                if (kodaItem.get_active() && !kodaPresent) {
+                    kodaValues.push(kodaWidget[0]);
+                    kodaWidgetSettings.set_strv('enabled', kodaValues);
+                } else if (!kodaItem.get_active() && kodaPresent) {
+                    kodaWidgetSettings.set_strv('enabled',
+                        kodaValues.filter(value => value !== kodaWidget[0]));
+                }
+            });
+            kodaWidgetMenu.add(kodaItem);
+        }
+        let kodaAddWidget = new Gtk.MenuItem();
+        kodaAddWidget.set_label('Aggiungi widget');
+        kodaAddWidget.set_submenu(kodaWidgetMenu);
+        this._menu.add(kodaAddWidget);
+        this._menu.add(new Gtk.SeparatorMenuItem());""" % rows
+        source = source.replace(anchor, anchor + '\n' + block, 1)
+        with io.open(path, 'w', encoding='utf-8') as handle:
+            handle.write(source)
+PY
+
+# Cache desktop / icone
+update-desktop-database -q 2>/dev/null || true
+gtk-update-icon-cache -q -t -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
+gtk-update-icon-cache -q -t -f /usr/share/icons/WhiteSur 2>/dev/null || true
+gtk-update-icon-cache -q -t -f /usr/share/icons/WhiteSur-light 2>/dev/null || true

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Sblocca Wi-Fi e Bluetooth all'avvio: alcuni firmware/BIOS lasciano le
+# radio in soft-block e i pannelli di GNOME restano disabilitati.
+rfkill unblock all 2>/dev/null || true
+modprobe btusb 2>/dev/null || true
+exit 0

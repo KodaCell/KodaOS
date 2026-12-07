@@ -1,0 +1,370 @@
+#!/usr/bin/python3
+# KodaOS 1.0 — App Windows (Wine) · KodaCell · Lorenzo Valente
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+import gi
+
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+
+APP_ID = 'com.kodacell.Windows'
+LOGO = '/usr/share/pixmaps/kodaos-logo.png'
+STATE_DIR = os.path.expanduser('~/.config/kodaos')
+RECENT_FILE = os.path.join(STATE_DIR, 'windows.json')
+APPS_DIR = os.path.expanduser('~/AppWindows')
+PATTERNS = ('*.exe', '*.msi', '*.bat', '*.cmd')
+
+CSS = b"""
+window.koda-windows { background: linear-gradient(155deg, #04060d 0%, #0a1026 42%, #17224d 100%); }
+.koda-header { background: #080c18; color: #eef2ff; border-bottom: 1px solid rgba(255,255,255,0.07); box-shadow: none; }
+.koda-header button { color: #eef2ff; }
+.koda-header button:hover { background: rgba(255,255,255,0.12); }
+.koda-wordmark { font-family: Inter; font-size: 13px; font-weight: 800; letter-spacing: .3px; color: #f2f5ff; }
+.koda-root { padding: 28px; }
+.koda-card {
+    background: rgba(17, 23, 44, 0.78);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 26px;
+    box-shadow: 0 28px 80px rgba(0,0,0,0.55);
+    padding: 34px 40px 28px 40px;
+}
+.koda-title { font-family: Inter; font-size: 25px; font-weight: 800; color: #f7f9ff; }
+.koda-subtitle { font-family: Inter; font-size: 13px; color: rgba(226,232,255,0.62); margin-top: 3px; }
+.koda-section { font-family: Inter; font-size: 12px; font-weight: 700; color: rgba(170,190,255,0.72); }
+.koda-hint { font-family: Inter; font-size: 12px; color: rgba(226,232,255,0.5); }
+.koda-warn { font-family: Inter; font-size: 12px; color: #ffb4a8; }
+.koda-ok { font-family: Inter; font-size: 12px; color: #96e6b3; }
+button.koda-primary {
+    background: linear-gradient(180deg, #5b8dff 0%, #2f61e0 100%);
+    color: #ffffff; font-family: Inter; font-weight: 700; font-size: 14px;
+    border-radius: 13px; padding: 11px 26px; border: none;
+    box-shadow: 0 10px 26px rgba(47,97,224,0.35);
+}
+button.koda-primary:hover { background: linear-gradient(180deg, #6f9cff 0%, #3a6dea 100%); }
+button.koda-ghost {
+    background-image: linear-gradient(rgba(255,255,255,0.10), rgba(255,255,255,0.10));
+    border: none; box-shadow: none;
+    color: rgba(240,244,255,0.92); font-family: Inter; font-size: 13px; font-weight: 600;
+    border-radius: 12px; padding: 9px 18px;
+}
+button.koda-ghost:hover { background-image: linear-gradient(rgba(255,255,255,0.17), rgba(255,255,255,0.17)); }
+.koda-tile {
+    background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 15px;
+    padding: 12px 14px;
+}
+.koda-tile:hover { background: rgba(255,255,255,0.085); }
+.koda-name { font-family: Inter; font-size: 14px; font-weight: 700; color: #f2f5ff; }
+.koda-detail { font-family: Inter; font-size: 12px; color: rgba(226,232,255,0.55); }
+.koda-empty { font-family: Inter; font-size: 13px; color: rgba(226,232,255,0.45); padding: 22px 4px; }
+"""
+
+
+def install_css():
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS)
+    display = Gdk.Display.get_default()
+    if display is not None:
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def picture(path, size):
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+        return Gtk.Image.new_from_paintable(Gdk.Texture.new_for_pixbuf(pb))
+    except Exception:
+        return Gtk.Label(label='KodaOS')
+
+
+def wine_bin():
+    return shutil.which('wine') or shutil.which('wine64')
+
+
+def wine_env():
+    env = os.environ.copy()
+    env.setdefault('WINEPREFIX', os.path.expanduser('~/.wine'))
+    env['WINEDEBUG'] = '-all'
+    return env
+
+
+def wine_argv(path=None):
+    exe = wine_bin()
+    if not exe:
+        return None
+    if path is None:
+        return [exe]
+    low = path.lower()
+    if low.endswith('.msi'):
+        return [exe, 'msiexec', '/i', path]
+    if low.endswith(('.bat', '.cmd')):
+        return [exe, 'cmd', '/c', path]
+    return [exe, 'start', '/unix', path]
+
+
+def start_program(path):
+    argv = wine_argv(path)
+    if not argv:
+        return False
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        log = open(os.path.join(STATE_DIR, 'wine.log'), 'ab')
+        subprocess.Popen(argv, env=wine_env(), stdout=log, stderr=log,
+                         start_new_session=True)
+        return True
+    except Exception:
+        return False
+
+
+def load_recent():
+    try:
+        with open(RECENT_FILE, encoding='utf-8') as fh:
+            data = json.load(fh)
+        return [x for x in data if isinstance(x, dict) and x.get('path')][:8]
+    except Exception:
+        return []
+
+
+def save_recent(recent):
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(RECENT_FILE, 'w', encoding='utf-8') as fh:
+            json.dump(recent, fh, indent=2)
+    except Exception:
+        pass
+
+
+def remember(path):
+    recent = [x for x in load_recent() if x.get('path') != path]
+    recent.insert(0, {'name': os.path.basename(path), 'path': path})
+    save_recent(recent[:8])
+
+
+class WindowsWindow(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='App Windows')
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            settings.set_property('gtk-application-prefer-dark-theme', True)
+        install_css()
+        self.set_default_size(760, 660)
+        self.add_css_class('koda-windows')
+        self.set_resizable(False)
+
+        header = Gtk.HeaderBar()
+        header.add_css_class('koda-header')
+        title = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title.append(picture(LOGO, 18))
+        mark = Gtk.Label(label='App Windows')
+        mark.add_css_class('koda-wordmark')
+        title.append(mark)
+        header.set_title_widget(title)
+        self.set_titlebar(header)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        root.add_css_class('koda-root')
+        root.set_halign(Gtk.Align.CENTER)
+        root.set_valign(Gtk.Align.CENTER)
+        root.set_hexpand(True)
+        root.set_vexpand(True)
+        self.set_child(root)
+
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.card.add_css_class('koda-card')
+        self.card.set_size_request(660, 570)
+        root.append(self.card)
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        top.append(picture(LOGO, 30))
+        top.append(Gtk.Label(label='App Windows'))
+        top.get_last_child().add_css_class('koda-title')
+        self.card.append(top)
+
+        sub = Gtk.Label(label='Esegui programmi Windows su KodaOS con Wine.',
+                        xalign=0)
+        sub.add_css_class('koda-subtitle')
+        self.card.append(sub)
+
+        self.status = Gtk.Label(label='', xalign=0)
+        self.status.add_css_class('koda-hint')
+        self.card.append(self.status)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.open_btn = Gtk.Button(label='Apri programma Windows…')
+        self.open_btn.add_css_class('koda-primary')
+        self.open_btn.connect('clicked', lambda *_: self.open_dialog())
+        actions.append(self.open_btn)
+
+        folder = Gtk.Button(label='Cartella App Windows')
+        folder.add_css_class('koda-ghost')
+        folder.connect('clicked', lambda *_: self.open_folder())
+        actions.append(folder)
+
+        config = Gtk.Button(label='Configurazione Wine')
+        config.add_css_class('koda-ghost')
+        config.connect('clicked', lambda *_: self.open_winecfg())
+        actions.append(config)
+        self.card.append(actions)
+
+        lbl = Gtk.Label(label='Programmi recenti', xalign=0)
+        lbl.add_css_class('koda-section')
+        lbl.set_margin_top(10)
+        self.card.append(lbl)
+
+        self.recent_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scroll.set_hexpand(True)
+        self.scroll.set_vexpand(True)
+        self.scroll.set_min_content_height(210)
+        self.scroll.set_child(self.recent_box)
+        self.card.append(self.scroll)
+
+        note = Gtk.Label(
+            label='Wine 10 · programmi Windows a 32 e 64 bit. Non tutti i '
+                  'programmi Windows sono compatibili: se un programma non parte, '
+                  'prova un’altra versione o un’alternativa nativa per Linux.',
+            xalign=0, wrap=True)
+        note.add_css_class('koda-hint')
+        self.card.append(note)
+
+        if not wine_bin():
+            self.open_btn.set_sensitive(False)
+            self.status.set_text('Wine non è installato su questo sistema.')
+            self.status.add_css_class('koda-warn')
+
+        self.refresh_recent()
+
+    def refresh_recent(self):
+        while self.recent_box.get_first_child():
+            self.recent_box.remove(self.recent_box.get_first_child())
+        recent = load_recent()
+        if not recent:
+            empty = Gtk.Label(label='Nessun programma aperto finora. '
+                                    'Scegli un file .exe, .msi o .bat per iniziare.',
+                              xalign=0, wrap=True)
+            empty.add_css_class('koda-empty')
+            self.recent_box.append(empty)
+            return
+        for item in recent:
+            self.recent_box.append(self.recent_row(item))
+
+    def recent_row(self, item):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.add_css_class('koda-tile')
+        icon = Gtk.Image.new_from_icon_name('application-x-executable-symbolic')
+        icon.set_pixel_size(22)
+        row.append(icon)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        name = Gtk.Label(label=item['name'], xalign=0)
+        name.add_css_class('koda-name')
+        labels.append(name)
+        detail = Gtk.Label(label=os.path.dirname(item['path']), xalign=0)
+        detail.add_css_class('koda-detail')
+        labels.append(detail)
+        labels.set_hexpand(True)
+        row.append(labels)
+        run = Gtk.Button(label='Apri')
+        run.add_css_class('koda-ghost')
+        run.connect('clicked', lambda *_: self.launch(item['path']))
+        row.append(run)
+        return row
+
+    def open_dialog(self):
+        dialog = Gtk.FileDialog()
+        dialog.set_title('Scegli un programma Windows')
+        flt = Gtk.FileFilter()
+        flt.set_name('Programmi Windows')
+        for pattern in PATTERNS:
+            flt.add_pattern(pattern)
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(flt)
+        dialog.set_filters(filters)
+        dialog.set_default_filter(flt)
+        dialog.open(self, None, self._on_file_chosen)
+
+    def _on_file_chosen(self, dialog, result):
+        try:
+            gfile = dialog.open_finish(result)
+        except GLib.Error:
+            return
+        path = gfile.get_path() if gfile else None
+        if path:
+            self.launch(path)
+
+    def launch(self, path):
+        name = os.path.basename(path)
+        if not os.path.exists(path):
+            self.status.set_text('File non trovato: %s' % name)
+            self.status.remove_css_class('koda-ok')
+            self.status.add_css_class('koda-warn')
+            return
+        if not wine_bin():
+            self.status.set_text('Wine non è installato su questo sistema.')
+            return
+        if start_program(path):
+            remember(path)
+            self.status.set_text('Avvio di %s… La prima esecuzione può richiedere qualche secondo.' % name)
+            self.status.remove_css_class('koda-warn')
+            self.status.add_css_class('koda-ok')
+            self.refresh_recent()
+        else:
+            self.status.set_text('Non riesco ad avviare %s.' % name)
+            self.status.remove_css_class('koda-ok')
+            self.status.add_css_class('koda-warn')
+
+    def open_folder(self):
+        try:
+            os.makedirs(APPS_DIR, exist_ok=True)
+            subprocess.Popen(['xdg-open', APPS_DIR])
+            self.status.set_text('Cartella App Windows: %s' % APPS_DIR)
+        except Exception:
+            self.status.set_text('Impossibile aprire la cartella.')
+
+    def open_winecfg(self):
+        argv = wine_argv()
+        if not argv:
+            self.status.set_text('Wine non è installato su questo sistema.')
+            return
+        try:
+            argv = argv + ['winecfg']
+            subprocess.Popen(argv, env=wine_env(), start_new_session=True)
+            self.status.set_text('Apertura configurazione Wine…')
+        except Exception:
+            self.status.set_text('Impossibile aprire la configurazione di Wine.')
+
+
+class WindowsApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.window = None
+        self.connect('activate', self.on_activate)
+
+    def on_activate(self, app):
+        if self.window is None:
+            self.window = WindowsWindow(app)
+        self.window.present()
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if args:
+        path = os.path.abspath(os.path.expanduser(args[0]))
+        start_program(path)
+        return 0
+    self_test = '--self-test' in sys.argv
+    app = WindowsApp()
+    if self_test:
+        GLib.timeout_add(600, lambda: (app.quit(), False)[1])
+    return app.run([])
+
+
+if __name__ == '__main__':
+    sys.exit(main())

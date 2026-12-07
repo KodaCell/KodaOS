@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=KodaCell
+Description=KodaOS boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kodacell
+ScriptFile=/usr/share/plymouth/themes/kodacell/kodacell.script

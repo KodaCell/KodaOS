@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=App Windows
+Comment=Esegui programmi Windows con Wine · KodaCell · Lorenzo Valente
+Exec=/usr/local/bin/kodaos-windows %f
+Icon=wine-stable
+Terminal=false
+Categories=Utility;System;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/vnd.microsoft.portable-executable;
+Keywords=windows;wine;exe;msi;programmi;
+StartupNotify=true

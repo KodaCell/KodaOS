@@ -1,0 +1,1971 @@
+#!/usr/bin/python3
+# KodaOS 1.0 — configurazione iniziale (KodaCell · Lorenzo Valente)
+import getpass
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import threading
+import xml.etree.ElementTree as ET
+
+import gi
+
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+gi.require_version('GdkPixbuf', '2.0')
+gi.require_version('Gio', '2.0')
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+
+sys.path.insert(0, '/usr/lib/kodaos')
+from koda_i18n import TRANSLATABLE, translate, ui_language
+
+APP_ID = 'com.kodacell.Setup'
+LOGO = '/usr/share/pixmaps/kodaos-logo.png'
+STATE_DIR = os.path.expanduser('~/.config/kodaos')
+STATE_FILE = os.path.join(STATE_DIR, 'setup.json')
+DONE_FILE = os.path.join(STATE_DIR, 'setup-done')
+
+WALLPAPERS = {
+    'dark': '/usr/share/backgrounds/kodaos/kodaos-dark.png',
+    'light': '/usr/share/backgrounds/kodaos/kodaos-light.png',
+}
+LOCK_WALLPAPER = '/usr/share/backgrounds/kodaos/kodaos-lock.png'
+IS_LIVE = any(os.path.exists(p) for p in ('/run/live/medium', '/lib/live/mount/medium'))
+
+APPS = [
+    ('firefox-esr', 'firefox-esr.desktop', 'Firefox'),
+    ('org.gnome.Nautilus', 'org.gnome.Nautilus.desktop', 'File'),
+    ('org.gnome.Terminal', 'org.gnome.Terminal.desktop', 'Terminale'),
+    ('org.gnome.TextEditor', 'org.gnome.TextEditor.desktop', 'Editor di testo'),
+    ('libreoffice-writer', 'libreoffice-writer.desktop', 'LibreOffice Writer'),
+    ('org.gnome.Calculator', 'org.gnome.Calculator.desktop', 'Calcolatrice'),
+    ('preferences-system', 'kodaos-settings.desktop', 'Impostazioni'),
+    ('security-high', 'kodaos-antivirus.desktop', 'KodaGuard'),
+    ('org.gnome.eog', 'org.gnome.eog.desktop', 'Foto'),
+    ('rhythmbox', 'rhythmbox.desktop', 'Musica'),
+    ('org.gnome.Weather', 'org.gnome.Weather.desktop', 'Meteo'),
+]
+
+ACCENTS = [
+    ('blue', '#3584e4'), ('teal', '#2190a4'), ('green', '#3a944a'),
+    ('yellow', '#c64600'), ('orange', '#ed5b00'), ('red', '#e62d42'),
+    ('pink', '#d56199'), ('purple', '#9141ac'), ('slate', '#6f8396'),
+]
+ACCENT_NAMES = {
+    'blue': 'Blu', 'teal': 'Verde acqua', 'green': 'Verde',
+    'yellow': 'Giallo', 'orange': 'Arancione', 'red': 'Rosso',
+    'pink': 'Rosa', 'purple': 'Viola', 'slate': 'Grigio ardesia',
+}
+
+STEP_LABELS = [
+    'Benvenuto', 'Lingua', 'Tastiera', 'Data e ora', 'Rete',
+    'Profilo', 'Aspetto', 'App preferite', 'Privacy', 'Suono', 'Riepilogo',
+]
+
+TIMEZONES = [
+    ('Europe/Rome', 'Roma · Europa centrale'),
+    ('Europe/London', 'Londra · Regno Unito'),
+    ('Europe/Paris', 'Parigi · Francia'),
+    ('Europe/Berlin', 'Berlino · Germania'),
+    ('Europe/Madrid', 'Madrid · Spagna'),
+    ('Europe/Athens', 'Atene · Grecia'),
+    ('America/New_York', 'New York · Stati Uniti'),
+    ('America/Los_Angeles', 'Los Angeles · Stati Uniti'),
+    ('Asia/Tokyo', 'Tokyo · Giappone'),
+    ('Australia/Sydney', 'Sydney · Australia'),
+]
+
+# Tutte le lingue generate nel sistema (locale.gen) per la configurazione iniziale.
+LANGS = [
+    ('it_IT.UTF-8', 'Italiano'),
+    ('en_US.UTF-8', 'English (US)'),
+    ('en_GB.UTF-8', 'English (UK)'),
+    ('es_ES.UTF-8', 'Español'),
+    ('fr_FR.UTF-8', 'Français'),
+    ('de_DE.UTF-8', 'Deutsch'),
+    ('pt_PT.UTF-8', 'Português'),
+    ('pt_BR.UTF-8', 'Português (Brasil)'),
+    ('ru_RU.UTF-8', 'Русский'),
+    ('uk_UA.UTF-8', 'Українська'),
+    ('pl_PL.UTF-8', 'Polski'),
+    ('cs_CZ.UTF-8', 'Čeština'),
+    ('sk_SK.UTF-8', 'Slovenčina'),
+    ('sl_SI.UTF-8', 'Slovenščina'),
+    ('hr_HR.UTF-8', 'Hrvatski'),
+    ('sr_RS.UTF-8', 'Српски'),
+    ('bg_BG.UTF-8', 'Български'),
+    ('el_GR.UTF-8', 'Ελληνικά'),
+    ('tr_TR.UTF-8', 'Türkçe'),
+    ('hu_HU.UTF-8', 'Magyar'),
+    ('ro_RO.UTF-8', 'Română'),
+    ('nl_NL.UTF-8', 'Nederlands'),
+    ('sv_SE.UTF-8', 'Svenska'),
+    ('da_DK.UTF-8', 'Dansk'),
+    ('fi_FI.UTF-8', 'Suomi'),
+    ('nb_NO.UTF-8', 'Norsk'),
+    ('lt_LT.UTF-8', 'Lietuvių'),
+    ('lv_LV.UTF-8', 'Latviešu'),
+    ('et_EE.UTF-8', 'Eesti'),
+    ('ca_ES.UTF-8', 'Català'),
+    ('zh_CN.UTF-8', '中文（简体）'),
+    ('ja_JP.UTF-8', '日本語'),
+    ('ko_KR.UTF-8', '한국어'),
+    ('ar_SA.UTF-8', 'العربية'),
+    ('he_IL.UTF-8', 'עברית'),
+    ('fa_IR.UTF-8', 'فارسی'),
+    ('hi_IN.UTF-8', 'हिन्दी'),
+    ('th_TH.UTF-8', 'ไทย'),
+    ('vi_VN.UTF-8', 'Tiếng Việt'),
+    ('id_ID.UTF-8', 'Bahasa Indonesia'),
+]
+
+# Nomi amichevoli per i layout XKB più comuni; gli altri mostrano il codice.
+XKB_NAMES = {
+    'us': 'English (US)', 'gb': 'English (UK)', 'it': 'Italiano',
+    'fr': 'Français', 'de': 'Deutsch', 'es': 'Español', 'pt': 'Português',
+    'br': 'Português (Brasil)', 'ru': 'Русский', 'ua': 'Українська',
+    'pl': 'Polski', 'cz': 'Čeština', 'sk': 'Slovenčina', 'si': 'Slovenščina',
+    'hr': 'Hrvatski', 'rs': 'Српски', 'ba': 'Bosanski', 'bg': 'Български',
+    'gr': 'Ελληνικά', 'tr': 'Türkçe', 'hu': 'Magyar', 'ro': 'Română',
+    'nl': 'Nederlands', 'be': 'Belge', 'ch': 'Schweiz', 'se': 'Svenska',
+    'no': 'Norsk', 'dk': 'Dansk', 'fi': 'Suomi', 'ee': 'Eesti', 'lv': 'Latviešu',
+    'lt': 'Lietuvių', 'is': 'Íslenska', 'ie': 'Gaeilge', 'ar': 'العربية',
+    'il': 'עברית', 'ir': 'فارسی', 'in': 'भारतीय', 'jp': '日本語', 'kr': '한국어',
+    'cn': '中文', 'tw': '中文（臺灣）', 'th': 'ไทย', 'vn': 'Tiếng Việt',
+    'id': 'Bahasa Indonesia', 'ph': 'Filipino', 'lk': 'සිංහල', 'my': 'မြန်မာ',
+    'mm': 'မြန်မာ', 'mn': 'Монгол', 'kh': 'ខ្មែរ', 'la': 'ລາວ', 'np': 'नेपाली',
+    'bd': 'বাংলা', 'pk': 'اردو', 'af': 'دری', 'iq': 'عربي', 'eg': 'عربي',
+    'ma': 'عربي', 'dz': 'عربي', 'tn': 'عربي', 'ly': 'عربي', 'sy': 'عربي',
+    'sa': 'عربي', 'ae': 'عربي', 'mt': 'Malti', 'mk': 'Македонски',
+    'al': 'Shqip', 'me': 'Crnogorski', 'md': 'Română', 'am': 'Հայերեն',
+    'az': 'Azərbaycanca', 'ge': 'ქართული', 'kz': 'Қазақша', 'uz': 'Oʻzbekcha',
+    'tm': 'Türkmen', 'kg': 'Кыргызча', 'tj': 'Тоҷикӣ', 'by': 'Беларуская',
+    'za': 'South Africa', 'ng': 'Naija', 'gh': 'Ghana', 'ke': 'Kenya',
+    'tz': 'Tanzania', 'et': 'Ethiopic', 'ca': 'Français (Canada)',
+}
+
+XKB_FALLBACK = [
+    'us', 'gb', 'it', 'fr', 'de', 'es', 'pt', 'br', 'ru', 'ua', 'pl', 'cz',
+    'sk', 'si', 'hr', 'rs', 'ba', 'bg', 'gr', 'tr', 'hu', 'ro', 'nl', 'be',
+    'ch', 'se', 'no', 'dk', 'fi', 'ee', 'lv', 'lt', 'is', 'ie', 'ar', 'il',
+    'ir', 'in', 'jp', 'kr', 'cn', 'tw', 'th', 'vn', 'id', 'ph', 'lk', 'my',
+    'mm', 'mn', 'kh', 'la', 'np', 'bd', 'pk', 'af', 'iq', 'eg', 'ma', 'dz',
+    'tn', 'ly', 'sy', 'sa', 'ae', 'mt', 'mk', 'al', 'me', 'md', 'am', 'az',
+    'ge', 'kz', 'uz', 'tm', 'kg', 'tj', 'by', 'za', 'ng', 'gh', 'ke', 'tz',
+    'et', 'ca',
+]
+
+
+def _load_xkb_descriptions():
+    """Nomi e codici ISO dei layout da evdev.xml: rende la ricerca universale."""
+    try:
+        root = ET.parse('/usr/share/X11/xkb/rules/evdev.xml').getroot()
+    except Exception:
+        return {}
+    found = {}
+    for layout in root.iter('layout'):
+        item = layout.find('configItem')
+        if item is None:
+            continue
+        name = (item.findtext('name') or '').strip()
+        if not name:
+            continue
+        words = [(item.findtext('description') or '').strip()]
+        words.extend((x.text or '').strip() for x in item.iter('iso639Id'))
+        found[name] = ' '.join(w for w in words if w)
+    return found
+
+
+XKB_INFO = _load_xkb_descriptions()
+XKB_DESC = dict((code, info.split(' ')[0]) for code, info in XKB_INFO.items())
+
+
+def xkb_name(code):
+    return XKB_NAMES.get(code) or XKB_DESC.get(code) or code
+
+
+def default_fullname():
+    try:
+        info = pwd.getpwuid(os.getuid())
+        gecos = (info.pw_gecos or '').split(',')[0].strip()
+        if gecos.lower() in ('debian live user', 'live user', 'live', 'koda'):
+            return ''
+        return gecos
+    except Exception:
+        return ''
+
+
+def available_languages():
+    """Tutte le lingue generate nel sistema, con i nomi nativi in testa."""
+    try:
+        raw = subprocess.run(['locale', '-a'], capture_output=True, text=True,
+                             timeout=10).stdout
+    except Exception:
+        return list(LANGS)
+    generated = set()
+    for line in raw.splitlines():
+        code = line.strip()
+        if '.utf' in code.lower() and code != 'C.UTF-8':
+            generated.add(code)
+    if not generated:
+        return list(LANGS)
+
+    native = {code.split('.')[0].lower(): (code, name) for code, name in LANGS}
+    by_base = {code.split('.')[0].lower(): code for code in generated}
+    known = [native[base] for base in native if base in by_base]
+    extra = []
+    remaining = [code for code in generated if code.split('.')[0].lower() not in native]
+    for code in sorted(remaining):
+        base = code.split('.')[0]
+        name = base
+        try:
+            with open('/usr/share/i18n/locales/' + base, encoding='utf-8',
+                      errors='replace') as handle:
+                text = handle.read()
+            lang = re.search(r'^language\s+"([^"]+)"', text, re.M)
+            land = re.search(r'^territory\s+"([^"]+)"', text, re.M)
+            if lang:
+                name = lang.group(1)
+                if land and land.group(1) and land.group(1) != name:
+                    name += ' · ' + land.group(1)
+        except Exception:
+            pass
+        extra.append((code, name))
+    extra.sort(key=lambda item: item[1].lower())
+    return known + extra
+
+CSS = b"""
+window.koda-setup { background: #04060d; }
+.koda-veil {
+    background-image: linear-gradient(155deg, rgba(4,6,13,0.74) 0%, rgba(8,12,26,0.58) 46%, rgba(28,42,92,0.50) 100%);
+}
+.koda-shell {
+    background: rgba(10,14,26,0.88);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 30px;
+    box-shadow: 0 44px 130px rgba(0,0,0,0.68);
+}
+.koda-rail {
+    background: linear-gradient(180deg, rgba(22,30,58,0.94) 0%, rgba(11,16,32,0.94) 100%);
+    border-right: 1px solid rgba(255,255,255,0.07);
+    border-radius: 30px 0 0 30px;
+    padding: 28px 16px 22px 22px;
+}
+.koda-wordmark { font-family: Inter; font-size: 17px; font-weight: 800; letter-spacing: .4px; color: #f2f5ff; }
+.koda-owner { font-family: Inter; font-size: 11px; color: rgba(226,232,255,0.55); }
+.koda-step { padding: 7px 10px; border-radius: 12px; color: rgba(226,232,255,0.52); transition: background 180ms ease, color 180ms ease; }
+.koda-step.active { background: rgba(74,134,255,0.18); color: #ffffff; }
+.koda-step.done { color: rgba(196,216,255,0.72); }
+.koda-step-num {
+    min-width: 23px; min-height: 23px; border-radius: 99px;
+    background: rgba(255,255,255,0.08);
+    font-family: Inter; font-size: 10px; font-weight: 800; color: rgba(226,232,255,0.72);
+}
+.koda-step.active .koda-step-num { background: #4a86ff; color: #ffffff; }
+.koda-step.done .koda-step-num { background: rgba(46,182,125,0.22); color: #7fe0a8; }
+.koda-step-name { font-family: Inter; font-size: 12px; font-weight: 650; color: rgba(226,232,255,0.52); }
+.koda-content { padding: 24px 34px 20px 34px; }
+.koda-footer { padding-top: 4px; }
+.koda-content .koda-title { margin-bottom: 2px; }
+.koda-toplabel {
+    font-family: Inter; font-size: 10px; font-weight: 800; letter-spacing: .8px;
+    color: #9dbcff; background: rgba(74,134,255,0.14);
+    border-radius: 999px; padding: 4px 12px;
+}
+.koda-card { padding: 4px 0 0 0; }
+.koda-title { font-family: Inter; font-size: 27px; font-weight: 800; color: #f7f9ff; }
+.koda-subtitle { font-family: Inter; font-size: 14px; color: rgba(226,232,255,0.62); margin-top: 4px; }
+.koda-section { font-family: Inter; font-size: 12px; font-weight: 700; color: rgba(170,190,255,0.72); }
+.koda-body { font-family: Inter; font-size: 14px; color: rgba(232,238,255,0.86); }
+.koda-hint { font-family: Inter; font-size: 12px; color: rgba(226,232,255,0.5); }
+.koda-bigtitle { font-family: Inter; font-size: 42px; font-weight: 800; color: #ffffff; }
+.koda-lead { font-family: Inter; font-size: 15px; color: rgba(226,232,255,0.72); }
+button.koda-primary {
+    background: linear-gradient(180deg, #4a86ff 0%, #2a5fe8 100%);
+    color: #ffffff; font-family: Inter; font-weight: 700; font-size: 14px;
+    border-radius: 13px; padding: 11px 30px; border: none;
+    box-shadow: 0 10px 26px rgba(42,95,232,0.38);
+    transition: background 180ms ease, box-shadow 180ms ease;
+}
+button.koda-primary:hover { background: linear-gradient(180deg, #5d93ff 0%, #3a6df2 100%); box-shadow: 0 14px 32px rgba(74,134,255,0.5); }
+button.koda-primary:active { box-shadow: 0 6px 16px rgba(42,95,232,0.45); }
+button.koda-primary:disabled { background: rgba(80,110,190,0.4); box-shadow: none; color: rgba(255,255,255,0.55); }
+button.koda-ghost {
+    background-color: rgba(26,34,58,0.92);
+    background-image: none;
+    border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: none;
+    color: #eef2ff;
+    font-family: Inter; font-size: 13px; font-weight: 600;
+    border-radius: 12px; padding: 9px 20px;
+    min-height: 0; min-width: 0;
+    transition: background-color 160ms ease;
+}
+button.koda-ghost:hover { background-color: rgba(42,54,88,0.95); background-image: none; }
+button.koda-ghost:active { background-color: rgba(56,72,116,0.95); background-image: none; }
+button.koda-ghost:focus { background-color: rgba(26,34,58,0.92); background-image: none; }
+button.koda-ghost:backdrop { background-color: rgba(26,34,58,0.92); background-image: none; color: #eef2ff; }
+.koda-wall-tile {
+    padding: 5px; border-radius: 14px;
+    border: 2px solid rgba(255,255,255,0.10);
+    background-color: rgba(255,255,255,0.05);
+    background-image: none;
+    box-shadow: none;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+.koda-wall-tile:hover { border-color: rgba(255,255,255,0.34); background-color: rgba(255,255,255,0.09); }
+.koda-wall-tile:checked { border-color: #6f9dff; background-color: rgba(74,134,255,0.16); }
+.koda-dot { min-width: 7px; min-height: 7px; border-radius: 99px; background: rgba(255,255,255,0.18); transition: all 220ms ease; }
+.koda-dot.active { min-width: 24px; background: #6f9dff; }
+.koda-tile {
+    background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 16px; padding: 12px 16px;
+    transition: background 170ms ease, border-color 170ms ease;
+}
+.koda-tile:hover { background: rgba(255,255,255,0.085); }
+.koda-tile.selected { border-color: rgba(111,157,255,0.9); background: rgba(74,134,255,0.16); }
+.koda-name { font-family: Inter; font-size: 14px; font-weight: 650; color: #f2f5ff; }
+.koda-detail { font-family: Inter; font-size: 11px; color: rgba(226,232,255,0.5); }
+entry.koda-entry {
+    background: rgba(6,10,22,0.65); color: #f2f5ff;
+    border: 1px solid rgba(255,255,255,0.09); border-radius: 11px;
+    padding: 9px 12px; font-family: Inter; font-size: 14px;
+    caret-color: #6f9dff; transition: border-color 160ms ease;
+}
+entry.koda-entry:focus { border-color: rgba(111,157,255,0.8); }
+dropdown.koda-dropdown > button {
+    background: rgba(6,10,22,0.65); color: #f2f5ff;
+    border: 1px solid rgba(255,255,255,0.09); border-radius: 11px;
+    padding: 8px 12px; font-family: Inter; font-size: 14px;
+    box-shadow: none;
+}
+dropdown.koda-dropdown > button:hover { background: rgba(255,255,255,0.08); }
+dropdown.koda-dropdown > button:checked { background: rgba(74,134,255,0.22); border-color: rgba(111,157,255,0.8); }
+dropdown.koda-dropdown popover listview row { padding: 8px 12px; }
+dropdown.koda-dropdown popover listview row:selected { background: rgba(74,134,255,0.35); }
+.koda-swatch {
+    padding: 0; border-radius: 99px; border: 2px solid rgba(255,255,255,0.10);
+    background-image: none; min-width: 26px; min-height: 26px;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.koda-swatch:hover { border-color: rgba(255,255,255,0.6); }
+.koda-swatch.selected { border-color: #ffffff; box-shadow: 0 0 0 3px rgba(111,157,255,0.45); }
+.swatch-blue { background-color: #3584e4; }
+.swatch-teal { background-color: #2190a4; }
+.swatch-green { background-color: #3a944a; }
+.swatch-yellow { background-color: #c64600; }
+.swatch-orange { background-color: #ed5b00; }
+.swatch-red { background-color: #e62d42; }
+.swatch-pink { background-color: #d56199; }
+.swatch-purple { background-color: #9141ac; }
+.swatch-slate { background-color: #6f8396; }
+.koda-tile.compact { padding: 6px 14px; border-radius: 12px; }
+.koda-sep { background: rgba(255,255,255,0.07); min-height: 1px; }
+.koda-lock { color: rgba(140,190,255,0.75); }
+.koda-pill { background: rgba(74,134,255,0.16); color: #9dbcff; border-radius: 999px; padding: 3px 10px; font-family: Inter; font-size: 11px; font-weight: 700; }
+.koda-ok { color: #7fe0a8; }
+.koda-warn { color: #ffd479; }
+scale.koda-scale trough { background: rgba(255,255,255,0.12); border-radius: 99px; min-height: 6px; }
+scale.koda-scale highlight { background: #4a86ff; border-radius: 99px; }
+.koda-brandmark {
+    background: #14141a; border-radius: 9px; padding: 3px;
+}
+.koda-brandmark.large { border-radius: 22px; padding: 8px; }
+
+/* Tema chiaro: la configurazione si illumina subito */
+window.koda-setup.koda-light { background: #eef2fb; }
+.koda-light .koda-veil {
+    background-image: linear-gradient(155deg, rgba(243,247,255,0.90) 0%, rgba(232,239,253,0.82) 48%, rgba(214,226,250,0.74) 100%);
+}
+.koda-light .koda-shell {
+    background: rgba(250,252,255,0.95);
+    border-color: rgba(20,28,52,0.10);
+    box-shadow: 0 44px 130px rgba(20,28,52,0.26);
+}
+.koda-light .koda-rail {
+    background: linear-gradient(180deg, rgba(239,244,255,0.98) 0%, rgba(228,235,250,0.98) 100%);
+    border-right-color: rgba(20,28,52,0.08);
+}
+.koda-light .koda-wordmark { color: #10162b; }
+.koda-light .koda-owner { color: rgba(28,38,64,0.58); }
+.koda-light .koda-step { color: rgba(28,38,64,0.58); }
+.koda-light .koda-step.active { background: rgba(42,95,232,0.12); color: #10162b; }
+.koda-light .koda-step.done { color: rgba(28,38,64,0.68); }
+.koda-light .koda-step-name { color: rgba(28,38,64,0.58); }
+.koda-light .koda-step.active .koda-step-name { color: #10162b; }
+.koda-light .koda-step.done .koda-step-name { color: rgba(28,38,64,0.68); }
+.koda-light .koda-step-num { background: rgba(20,28,52,0.07); color: rgba(28,38,64,0.62); }
+.koda-light .koda-step.active .koda-step-num { background: #2a5fe8; color: #ffffff; }
+.koda-light .koda-step.done .koda-step-num { background: rgba(34,150,96,0.16); color: #177a4c; }
+.koda-light .koda-toplabel { color: #2a5fe8; background: rgba(42,95,232,0.10); }
+.koda-light .koda-title, .koda-light .koda-bigtitle { color: #10162b; }
+.koda-light .koda-subtitle { color: rgba(28,38,64,0.66); }
+.koda-light .koda-section { color: rgba(28,38,64,0.60); }
+.koda-light .koda-body { color: rgba(24,32,56,0.88); }
+.koda-light .koda-hint { color: rgba(28,38,64,0.55); }
+.koda-light .koda-lead { color: rgba(28,38,64,0.72); }
+.koda-light .koda-name { color: #10162b; }
+.koda-light .koda-detail { color: rgba(28,38,64,0.55); }
+.koda-light .koda-sep { background: rgba(20,28,52,0.08); }
+.koda-light .koda-tile { background: rgba(20,28,52,0.035); border-color: rgba(20,28,52,0.08); }
+.koda-light .koda-tile:hover { background: rgba(20,28,52,0.06); }
+.koda-light .koda-tile.selected { border-color: #2a5fe8; background: rgba(42,95,232,0.10); }
+.koda-light .koda-wall-tile { border-color: rgba(20,28,52,0.12); background-color: rgba(20,28,52,0.04); }
+.koda-light .koda-wall-tile:hover { border-color: rgba(20,28,52,0.28); background-color: rgba(20,28,52,0.06); }
+.koda-light .koda-wall-tile:checked { border-color: #2a5fe8; background-color: rgba(42,95,232,0.10); }
+.koda-light entry.koda-entry { background: rgba(255,255,255,0.94); color: #10162b; border-color: rgba(20,28,52,0.14); }
+.koda-light dropdown.koda-dropdown > button { background: rgba(255,255,255,0.94); color: #10162b; border-color: rgba(20,28,52,0.14); }
+.koda-light dropdown.koda-dropdown > button:hover { background: rgba(20,28,52,0.06); }
+.koda-light button.koda-ghost { background-color: rgba(20,28,52,0.06); border-color: rgba(20,28,52,0.14); color: #1b2440; }
+.koda-light button.koda-ghost:hover { background-color: rgba(20,28,52,0.10); }
+.koda-light button.koda-ghost:active { background-color: rgba(20,28,52,0.14); }
+.koda-light button.koda-ghost:focus { background-color: rgba(20,28,52,0.06); }
+.koda-light button.koda-ghost:backdrop { background-color: rgba(20,28,52,0.06); color: #1b2440; }
+.koda-light .koda-pill { background: rgba(42,95,232,0.10); color: #2a5fe8; }
+.koda-light .koda-swatch { border-color: rgba(20,28,52,0.16); }
+.koda-light .koda-swatch.selected { border-color: #10162b; box-shadow: 0 0 0 3px rgba(42,95,232,0.30); }
+.koda-light .koda-ok { color: #177a4c; }
+.koda-light .koda-warn { color: #a05a00; }
+.koda-light .koda-lock { color: #2a5fe8; }
+"""
+
+
+def sh(argv, sudo=False, timeout=25):
+    cmd = (['sudo', '-n'] if sudo else []) + argv
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except Exception:
+        return None
+
+
+def out(result):
+    return (result.stdout if result else '') or ''
+
+
+def picture(path, width, height):
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width, height, True)
+    pic = Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(pixbuf))
+    pic.set_content_fit(Gtk.ContentFit.CONTAIN)
+    pic.set_can_shrink(True)
+    pic.set_halign(Gtk.Align.CENTER)
+    pic.set_valign(Gtk.Align.CENTER)
+    pic.set_hexpand(False)
+    pic.set_vexpand(False)
+    return pic
+
+
+def brandmark(size, large=False):
+    # Il logo ufficiale è bianco su trasparente: su sfondo chiaro sparisce.
+    # Un riquadro scuro dietro (stesso logo, nessun ritocco) lo rende
+    # leggibile in entrambi i temi.
+    box = Gtk.Box()
+    box.add_css_class('koda-brandmark')
+    if large:
+        box.add_css_class('large')
+    box.set_halign(Gtk.Align.CENTER)
+    box.set_valign(Gtk.Align.CENTER)
+    box.set_hexpand(False)
+    box.set_vexpand(False)
+    box.append(picture(LOGO, size, size))
+    return box
+
+
+def install_css():
+    provider = Gtk.CssProvider()
+    provider.connect('parsing-error', lambda _p, section, error: print(
+        'CSS: %s @ %s' % (error.message, section.to_string()), flush=True))
+    provider.load_from_data(CSS)
+    display = Gdk.Display.get_default()
+    if display is not None:
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+class Setup(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.connect('activate', self.on_activate)
+
+    def on_activate(self, app):
+        self.window = SetupWindow(app)
+        self.window.present()
+
+
+class SetupWindow(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='KodaOS — Configurazione iniziale')
+        install_css()
+        self.set_decorated(False)
+        self.fullscreen()
+        self.add_css_class('koda-setup')
+        self._allow_close = False
+        self.connect('close-request', self._on_close_request)
+
+        self.data = {
+            'language': 'it_IT.UTF-8',
+            'language_name': 'Italiano',
+            'keyboard': 'it',
+            'timezone': 'Europe/Rome',
+            'ssid': '',
+            'fullname': default_fullname(),
+            'hostname': 'kodaos',
+            'theme': 'dark',
+            'accent': 'blue',
+            'wallpaper': 'dark',
+            'favorites': [a[1] for a in APPS[:6]],
+            'telemetry': False,
+            'notifications': True,
+            'sounds': True,
+            'volume': 60,
+        }
+        self.index = 0
+        self.lang = ui_language(self.data['language'])
+        self._password = None
+        self._sudo_ready = False
+        self.steps = [
+            self.step_welcome, self.step_language, self.step_keyboard,
+            self.step_timezone, self.step_network, self.step_identity,
+            self.step_appearance, self.step_favorites,
+            self.step_privacy, self.step_sound, self.step_summary,
+        ]
+        self.swatches = []
+        # Durante la configurazione una chiavetta USB non deve aprire File.
+        self.gset('org.gnome.desktop.media-handling', 'automount', 'false')
+        self.gset('org.gnome.desktop.media-handling', 'automount-open', 'false')
+        self.set_title(self.tr('KodaOS — Configurazione iniziale'))
+        self._build_shell()
+
+        ctrl = Gtk.EventControllerKey()
+        ctrl.connect('key-pressed', self._on_key)
+        self.add_controller(ctrl)
+
+    # ------------------------------------------------------------ traduzioni
+    def tr(self, text):
+        return translate(text, self.lang)
+
+    def _localize(self, widget):
+        """Traduce etichette, pulsanti e segnaposto già costruiti."""
+        if isinstance(widget, Gtk.Label):
+            text = widget.get_text()
+            if text in TRANSLATABLE:
+                widget.set_text(self.tr(text))
+        elif isinstance(widget, Gtk.CheckButton):
+            text = widget.get_label()
+            if text in TRANSLATABLE:
+                widget.set_label(self.tr(text))
+        elif isinstance(widget, Gtk.Button):
+            text = widget.get_label()
+            if text in TRANSLATABLE:
+                widget.set_label(self.tr(text))
+        elif isinstance(widget, Gtk.Entry):
+            text = widget.get_placeholder_text()
+            if text in TRANSLATABLE:
+                widget.set_placeholder_text(self.tr(text))
+        child = widget.get_first_child()
+        while child is not None:
+            self._localize(child)
+            child = child.get_next_sibling()
+
+    def _retranslate(self):
+        """Ricostruisce le schermate nella lingua scelta, subito."""
+        self.lang = ui_language(self.data['language'])
+        self.set_title(self.tr('KodaOS — Configurazione iniziale'))
+        for label, source in zip(self.step_names, STEP_LABELS):
+            label.set_text(self.tr(source))
+        self.chip.set_text(self.tr('Nessun account online'))
+        child = self.stack.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.stack.remove(child)
+            child = nxt
+        self._show_step(self.index)
+
+    # ---------------------------------------------------------------- shell
+    def _build_shell(self):
+        overlay = Gtk.Overlay()
+        self.set_child(overlay)
+
+        backdrop = Gtk.Picture.new_for_filename(WALLPAPERS['dark'])
+        backdrop.set_content_fit(Gtk.ContentFit.COVER)
+        backdrop.set_can_shrink(True)
+        backdrop.set_hexpand(True)
+        backdrop.set_vexpand(True)
+        overlay.set_child(backdrop)
+        self.backdrop = backdrop
+
+        veil = Gtk.Box()
+        veil.add_css_class('koda-veil')
+        veil.set_hexpand(True)
+        veil.set_vexpand(True)
+        overlay.add_overlay(veil)
+        self.veil = veil
+
+        shell = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        shell.add_css_class('koda-shell')
+        shell.set_halign(Gtk.Align.CENTER)
+        shell.set_valign(Gtk.Align.CENTER)
+        shell.set_size_request(1120, 700)
+        overlay.add_overlay(shell)
+        self.shell = shell
+
+        rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        rail.add_css_class('koda-rail')
+        rail.set_size_request(272, -1)
+        shell.append(rail)
+
+        brand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        brand.append(brandmark(30))
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        word = Gtk.Label(label='KodaOS', xalign=0)
+        word.add_css_class('koda-wordmark')
+        names.append(word)
+        owner = Gtk.Label(label='KodaCell · Lorenzo Valente', xalign=0)
+        owner.add_css_class('koda-owner')
+        names.append(owner)
+        brand.append(names)
+        rail.append(brand)
+
+        gap = Gtk.Box()
+        gap.set_size_request(-1, 18)
+        rail.append(gap)
+
+        self.step_widgets = []
+        self.step_numbers = []
+        self.step_names = []
+        for i, label in enumerate(STEP_LABELS):
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            row.add_css_class('koda-step')
+            num = Gtk.Label(label=str(i + 1))
+            num.add_css_class('koda-step-num')
+            num.set_valign(Gtk.Align.CENTER)
+            row.append(num)
+            name = Gtk.Label(label=self.tr(label), xalign=0)
+            name.add_css_class('koda-step-name')
+            row.append(name)
+            rail.append(row)
+            self.step_widgets.append(row)
+            self.step_numbers.append(num)
+            self.step_names.append(name)
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.add_css_class('koda-content')
+        content.set_hexpand(True)
+        content.set_vexpand(True)
+        shell.append(content)
+        self.content = content
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.toplabel = Gtk.Label(label=self.tr('CONFIGURAZIONE INIZIALE'), xalign=0)
+        self.toplabel.add_css_class('koda-toplabel')
+        top.append(self.toplabel)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        top.append(spacer)
+        chip = Gtk.Label(label=self.tr('Nessun account online'))
+        chip.add_css_class('koda-pill')
+        chip.set_valign(Gtk.Align.CENTER)
+        top.append(chip)
+        self.chip = chip
+        content.append(top)
+
+        self.revealer = Gtk.Revealer()
+        self.revealer.set_transition_type(Gtk.RevealerTransitionType.CROSSFADE)
+        self.revealer.set_transition_duration(280)
+        self.revealer.set_hexpand(True)
+        self.revealer.set_vexpand(True)
+        content.append(self.revealer)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT)
+        self.stack.set_transition_duration(320)
+        self.stack.set_vexpand(True)
+        self.stack.set_hexpand(True)
+        self.stack.set_hhomogeneous(False)
+        self.stack.set_vhomogeneous(False)
+        self.revealer.set_child(self.stack)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        footer.add_css_class('koda-footer')
+        content.append(footer)
+
+        self.status = Gtk.Label(label='')
+        self.status.add_css_class('koda-hint')
+        self.status.set_hexpand(True)
+        self.status.set_halign(Gtk.Align.START)
+        self.status.set_valign(Gtk.Align.CENTER)
+        self.status.set_wrap(True)
+        footer.append(self.status)
+
+        self.back_btn = Gtk.Button(label=self.tr('Indietro'))
+        self.back_btn.add_css_class('koda-ghost')
+        self.back_btn.connect('clicked', self._go_back)
+        footer.append(self.back_btn)
+
+        self.next_btn = Gtk.Button(label=self.tr('Continua'))
+        self.next_btn.add_css_class('koda-primary')
+        self.next_btn.connect('clicked', self._go_next)
+        footer.append(self.next_btn)
+
+        self._show_step(0, forward=True)
+        self.revealer.set_reveal_child(False)
+        GLib.timeout_add(120, self._reveal)
+
+    def _reveal(self):
+        self.revealer.set_reveal_child(True)
+        return GLib.SOURCE_REMOVE
+
+    def _on_key(self, ctrl, keyval, keycode, state):
+        if keyval == Gdk.KEY_Escape:
+            if self.index > 0:
+                self._go_back(None)
+            return True
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self._go_next(None)
+            return True
+        return False
+
+    def _on_close_request(self, _window):
+        # Finché la configurazione non è conclusa la finestra non si chiude:
+        # niente X, Alt+F4 o chiusura dalla panoramica.
+        return not getattr(self, '_allow_close', False)
+
+    # -------------------------------------------------------------- helpers
+    def page(self, title, subtitle, body):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        t = Gtk.Label(label=self.tr(title), xalign=0)
+        t.add_css_class('koda-title')
+        box.append(t)
+        s = Gtk.Label(label=self.tr(subtitle), xalign=0, wrap=True)
+        s.add_css_class('koda-subtitle')
+        box.append(s)
+        sep = Gtk.Box()
+        sep.add_css_class('koda-sep')
+        sep.set_margin_top(14)
+        sep.set_margin_bottom(16)
+        box.append(sep)
+        box.append(body)
+        return box
+
+    def scrolled(self, child):
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.set_vexpand(True)
+        sw.set_child(child)
+        return sw
+
+    def tile(self, title, detail, active=False, icon=None, radio=None, on_activate=None):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.add_css_class('koda-tile')
+        cb = Gtk.CheckButton()
+        cb.set_active(active)
+        if radio is not None:
+            cb.set_group(radio)
+        if icon:
+            img = Gtk.Image.new_from_icon_name(icon)
+            img.set_pixel_size(22)
+            row.append(img)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        n = Gtk.Label(label=self.tr(title), xalign=0)
+        n.add_css_class('koda-name')
+        labels.append(n)
+        if detail:
+            d = Gtk.Label(label=self.tr(detail), xalign=0)
+            d.add_css_class('koda-detail')
+            labels.append(d)
+        labels.set_hexpand(True)
+        row.append(labels)
+        row.append(cb)
+        row.set_cursor_from_name('pointer')
+
+        if radio is not None:
+            cb.connect('toggled', lambda b: self._mark_selected(b, row, on_activate))
+            gesture = Gtk.GestureClick()
+            gesture.connect('released', lambda *_: cb.set_active(True))
+            row.add_controller(gesture)
+            if active:
+                row.add_css_class('selected')
+        elif on_activate:
+            cb.connect('toggled', lambda b: on_activate(b.get_active()))
+            gesture = Gtk.GestureClick()
+            gesture.connect('released', lambda *_: cb.set_active(not cb.get_active()))
+            row.add_controller(gesture)
+        return row, cb
+
+    def _mark_selected(self, button, row, callback):
+        if not button.get_active():
+            return
+        parent = row.get_parent()
+        if parent:
+            sibling = parent.get_first_child()
+            while sibling:
+                sibling.remove_css_class('selected')
+                sibling = sibling.get_next_sibling()
+        row.add_css_class('selected')
+        if callback:
+            callback()
+
+    def gset(self, schema, key, value):
+        return sh(['gsettings', 'set', schema, key, value])
+
+    def _radio(self):
+        seed = Gtk.CheckButton()
+        seed.set_visible(False)
+        return seed
+
+    def _constrain(self, widget):
+        # La card resta larga 920 px: i testi lunghi vanno a capo invece di allargarla.
+        if isinstance(widget, Gtk.Label):
+            widget.set_wrap(True)
+            if widget.get_max_width_chars() < 0:
+                widget.set_max_width_chars(68)
+        child = widget.get_first_child()
+        while child:
+            self._constrain(child)
+            child = child.get_next_sibling()
+
+    # ---------------------------------------------------------------- steps
+    def step_welcome(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box.set_halign(Gtk.Align.CENTER)
+        box.set_valign(Gtk.Align.CENTER)
+        box.set_hexpand(False)
+        box.set_vexpand(False)
+
+        logo = brandmark(108, large=True)
+        logo.set_vexpand(False)
+        box.append(logo)
+
+        t = Gtk.Label(label='Benvenuto in KodaOS')
+        t.add_css_class('koda-bigtitle')
+        t.set_halign(Gtk.Align.CENTER)
+        t.set_valign(Gtk.Align.CENTER)
+        t.set_vexpand(False)
+        box.append(t)
+
+        s = Gtk.Label(
+            label='Configura il tuo sistema in 11 passaggi.\n'
+                  'Ideato e realizzato da Lorenzo Valente · KodaCell',
+            justify=Gtk.Justification.CENTER)
+        s.add_css_class('koda-lead')
+        s.set_halign(Gtk.Align.CENTER)
+        s.set_valign(Gtk.Align.CENTER)
+        s.set_vexpand(False)
+        box.append(s)
+
+        chip = Gtk.Label(label='Nessun dato lascia il dispositivo · zero telemetria')
+        chip.add_css_class('koda-pill')
+        chip.set_halign(Gtk.Align.CENTER)
+        chip.set_valign(Gtk.Align.CENTER)
+        chip.set_vexpand(False)
+        box.append(chip)
+        return box
+
+    def step_language(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.lang_search = Gtk.Entry()
+        self.lang_search.add_css_class('koda-entry')
+        self.lang_search.set_placeholder_text('Cerca la lingua…')
+        self.lang_search.connect('changed', lambda *_a: self._filter_langs())
+        body.append(self.lang_search)
+
+        self.lang_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.lang_rows = []
+        seed = self._radio()
+        first = None
+        for code, name in available_languages():
+            row, cb = self.tile(name, code, active=(code == self.data['language']),
+                                radio=(first if first is not None else seed),
+                                icon='preferences-desktop-locale-symbolic',
+                                on_activate=lambda c=code, n=name: self._set_language(c, n))
+            if first is None:
+                first = cb
+            self.lang_rows.append((row, (name + ' ' + code).lower()))
+            self.lang_list.append(row)
+        body.append(self.scrolled(self.lang_list))
+        hint = Gtk.Label(label='La lingua cambia subito: questa schermata e il sistema passano alla lingua scelta.',
+                         xalign=0, wrap=True)
+        hint.add_css_class('koda-hint')
+        body.append(hint)
+        return self.page('Lingua', 'Scegli tra tutte le lingue disponibili.', body)
+
+    def _filter_langs(self):
+        text = self.lang_search.get_text().strip().lower()
+        for row, hay in self.lang_rows:
+            row.set_visible(not text or text in hay)
+
+    def _set_language(self, code, name):
+        self.data['language'] = code
+        self.data['language_name'] = name
+        # Ridisegna subito la configurazione nella lingua scelta, poi applica
+        # la lingua a sistema e sessione: nessun riavvio, nessun nuovo accesso.
+        self._retranslate()
+        self._set_status(self.tr('Lingua impostata subito: %s.') % name, 'ok')
+        self._apply_locale(code)
+        self._apply_session_locale(code)
+
+    def _apply_locale(self, code):
+        res = self._sudo(['localectl', 'set-locale', 'LANG=' + code])
+        if res is not None and res.returncode == 0:
+            return
+        # Nella sessione live systemd-localed può negare l'accesso: scriviamo
+        # direttamente i file che il login manager rilegge al prossimo avvio.
+        text = 'LANG=%s\n' % code
+        wrote = self._sudo(['tee', '/etc/locale.conf'], stdin=text)
+        wrote2 = self._sudo(['tee', '/etc/default/locale'], stdin=text)
+        if (wrote is None or wrote.returncode != 0) and \
+                (wrote2 is None or wrote2.returncode != 0):
+            # Senza privilegi resta il fallback utente letto dal login.
+            try:
+                conf = os.path.join(os.path.expanduser('~/.config/environment.d'))
+                os.makedirs(conf, exist_ok=True)
+                with open(os.path.join(conf, '10-kodaos-locale.conf'), 'w',
+                          encoding='utf-8') as fh:
+                    fh.write('LANG=%s\nLC_ALL=%s\n' % (code, code))
+            except Exception as exc:
+                self._log('locale utente: %s' % exc)
+
+    def _apply_session_locale(self, code):
+        """Rende la lingua attiva nella sessione in corso (live)."""
+        base = code.split('.')[0]
+        os.environ['LANG'] = code
+        os.environ['LC_ALL'] = code
+        os.environ['LANGUAGE'] = base
+        try:
+            import locale as pylocale
+            pylocale.setlocale(pylocale.LC_ALL, '')
+        except Exception:
+            pass
+        sh(['dbus-update-activation-environment', 'LANG=' + code,
+            'LC_ALL=' + code, 'LANGUAGE=' + base], timeout=10)
+        sh(['systemctl', '--user', 'set-environment', 'LANG=' + code,
+            'LC_ALL=' + code, 'LANGUAGE=' + base], timeout=10)
+        try:
+            uid = pwd.getpwuid(os.getuid()).pw_uid
+            sh(['gdbus', 'call', '--system', '--dest', 'org.freedesktop.Accounts',
+                '--object-path', '/org/freedesktop/Accounts/User%d' % uid,
+                '--method', 'org.freedesktop.Accounts.User.SetLanguage', code],
+               timeout=10)
+        except Exception:
+            pass
+        self.gset('org.gnome.system.locale', 'region', "'%s'" % code)
+
+    def _set_hostname(self, name):
+        res = self._sudo(['hostnamectl', 'set-hostname', name])
+        if res is not None and res.returncode == 0:
+            return
+        self._sudo(['tee', '/etc/hostname'], stdin=name + '\n')
+        self._sudo(['hostname', name])
+
+    def _set_timezone(self, tz):
+        zone = '/usr/share/zoneinfo/' + tz
+        if not os.path.exists(zone):
+            return
+        res = self._sudo(['timedatectl', 'set-timezone', tz])
+        if res is not None and res.returncode == 0:
+            return
+        # timedated è bloccato nel live: il symlink è lo stesso file che
+        # timedatectl scriverebbe, e i processi lo rileggono subito.
+        self._sudo(['ln', '-sf', zone, '/etc/localtime'])
+        self._sudo(['tee', '/etc/timezone'], stdin=tz + '\n')
+
+    def step_keyboard(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.kb_search = Gtk.Entry()
+        self.kb_search.add_css_class('koda-entry')
+        self.kb_search.set_placeholder_text('Cerca la disposizione…')
+        self.kb_search.connect('changed', lambda *_a: self._filter_kb())
+        body.append(self.kb_search)
+
+        self.kb_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.kb_rows = []
+        seed = self._radio()
+        first = None
+        current = self.data['keyboard'].split('+')[0]
+        codes = self._xkb_layouts()
+        if current in codes:
+            codes = [current] + [c for c in codes if c != current]
+        selected = None
+        for code in codes:
+            name = xkb_name(code)
+            row, cb = self.tile(name, code, active=False,
+                                radio=(first if first is not None else seed),
+                                icon='input-keyboard-symbolic',
+                                on_activate=lambda c=code: self._select_layout(c))
+            if first is None:
+                first = cb
+            if code == current:
+                selected = cb
+            search = ' '.join((name, code, XKB_INFO.get(code, ''))).lower()
+            self.kb_rows.append((row, search))
+            self.kb_list.append(row)
+        body.append(self.scrolled(self.kb_list))
+
+        self.kb_variant_dd = Gtk.DropDown.new_from_strings([self.tr('Nessuna variante')])
+        self.kb_variant_dd.add_css_class('koda-dropdown')
+        self.kb_variant_dd.connect('notify::selected', lambda d, _p: self._select_variant(
+            d.get_selected() - 1))
+        body.append(self.kb_variant_dd)
+
+        self.kb_entry = Gtk.Entry()
+        self.kb_entry.add_css_class('koda-entry')
+        self.kb_entry.set_placeholder_text('Digita qui per provare la tastiera…')
+        body.append(self.kb_entry)
+
+        hint = Gtk.Label(label='Layout, variante e prova immediata: la tastiera si applica al volo.',
+                         xalign=0)
+        hint.add_css_class('koda-hint')
+        body.append(hint)
+
+        if selected:
+            selected.set_active(True)
+        return self.page('Tastiera', 'Scegli la disposizione e verificala subito.', body)
+
+    def _xkb_layouts(self):
+        res = sh(['localectl', 'list-x11-keymap-layouts'], timeout=15)
+        codes = out(res).split()
+        return codes if len(codes) > 20 else list(XKB_FALLBACK)
+
+    def _filter_kb(self):
+        text = self.kb_search.get_text().strip().lower()
+        for row, hay in self.kb_rows:
+            row.set_visible(not text or text in hay)
+
+    def _kb_variants(self, layout):
+        res = sh(['localectl', 'list-x11-keymap-variants', layout], timeout=15)
+        return out(res).split()
+
+    def _select_layout(self, code):
+        self.data['keyboard'] = code
+        variants = self._kb_variants(code)
+        labels = [self.tr('Nessuna variante')] + variants
+        self.kb_variant_dd.set_model(Gtk.StringList.new(labels))
+        self.kb_variant_dd.set_selected(0)
+        self._apply_keyboard()
+        self.kb_entry.grab_focus()
+
+    def _select_variant(self, index):
+        layout = self.data['keyboard'].split('+')[0]
+        variants = self._kb_variants(layout)
+        if index < 0 or index >= len(variants):
+            self.data['keyboard'] = layout
+        else:
+            self.data['keyboard'] = layout + '+' + variants[index]
+        self._apply_keyboard()
+        self.kb_entry.grab_focus()
+
+    def _apply_keyboard(self):
+        self.gset('org.gnome.desktop.input-sources', 'sources', "[('xkb', '%s')]" % self.data['keyboard'])
+
+    def _timezone_clock(self, tz):
+        try:
+            env = dict(os.environ, TZ=tz)
+            res = subprocess.run(['date', '+%H:%M · %A %-d %B %Y|%z'], env=env,
+                                 capture_output=True, text=True, timeout=5)
+            text, offset = res.stdout.strip().split('|', 1)
+            sign = offset[0]
+            hours = int(offset[1:3])
+            minutes = int(offset[3:5])
+            utc = 'UTC%s%d' % (sign, hours)
+            if minutes:
+                utc += ':%02d' % minutes
+            return text, utc
+        except Exception:
+            return '', ''
+
+    def step_timezone(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        dd = Gtk.DropDown.new_from_strings([self.tr(t[1]) for t in TIMEZONES])
+        dd.add_css_class('koda-dropdown')
+        codes = [t[0] for t in TIMEZONES]
+        current = self.data.get('timezone') or 'Europe/Rome'
+        dd.set_selected(codes.index(current) if current in codes else 0)
+        body.append(dd)
+        clock = Gtk.Label(label='—', xalign=0)
+        clock.add_css_class('koda-body')
+        body.append(clock)
+
+        def sync_clock(*_args):
+            tz = TIMEZONES[dd.get_selected()][0]
+            self.data['timezone'] = tz
+            text, utc = self._timezone_clock(tz)
+            if text:
+                clock.set_text(self.tr('Ora attuale: %s · %s') % (text, utc))
+            # Applica subito il fuso al sistema (in live sudo è senza password).
+            self._set_timezone(tz)
+
+        dd.connect('notify::selected', lambda *_a: sync_clock())
+        sync_clock()
+        hint = Gtk.Label(label='Il fuso orario viene applicato subito: l’orologio cambia insieme alla scelta.',
+                         xalign=0, wrap=True)
+        hint.add_css_class('koda-hint')
+        body.append(hint)
+        return self.page('Data e ora', 'Imposta il fuso orario del sistema.', body)
+
+    def step_network(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.wifi_status = Gtk.Label(label='Ricerca delle reti…', xalign=0, wrap=True)
+        self.wifi_status.add_css_class('koda-hint')
+        body.append(self.wifi_status)
+        self.wifi_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.append(self.wifi_list)
+
+        self.wifi_form = Gtk.Revealer()
+        self.wifi_form.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.wifi_form.set_transition_duration(220)
+        form = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        form.add_css_class('koda-tile')
+        self.wifi_name = Gtk.Label(label='', xalign=0)
+        self.wifi_name.add_css_class('koda-name')
+        self.wifi_name.set_hexpand(True)
+        form.append(self.wifi_name)
+        self.wifi_pass = Gtk.Entry()
+        self.wifi_pass.add_css_class('koda-entry')
+        self.wifi_pass.set_placeholder_text('Password Wi-Fi')
+        self.wifi_pass.set_visibility(False)
+        self.wifi_pass.connect('activate', lambda *_: self._wifi_connect())
+        form.append(self.wifi_pass)
+        self.wifi_connect_btn = Gtk.Button(label='Connetti')
+        self.wifi_connect_btn.add_css_class('koda-ghost')
+        self.wifi_connect_btn.connect('clicked', lambda *_: self._wifi_connect())
+        form.append(self.wifi_connect_btn)
+        self.wifi_form.set_child(form)
+        body.append(self.wifi_form)
+
+        rescan = Gtk.Button(label='Aggiorna elenco')
+        rescan.add_css_class('koda-ghost')
+        rescan.set_halign(Gtk.Align.START)
+        rescan.connect('clicked', lambda *_: self._scan_wifi(user=True))
+        body.append(rescan)
+
+        GLib.timeout_add(350, self._scan_wifi)
+        return self.page('Rete e Wi-Fi', 'Scegli la rete Wi‑Fi a cui collegarti per aggiornamenti e servizi online.',
+                         self.scrolled(body))
+
+    def _wifi_status_set(self, text, kind=None):
+        self.wifi_status.set_text(text)
+        self.wifi_status.remove_css_class('koda-ok')
+        self.wifi_status.remove_css_class('koda-warn')
+        if kind:
+            self.wifi_status.add_css_class(kind)
+
+    def _wifi_dev(self):
+        """Restituisce (interfaccia, stato) del primo adattatore Wi-Fi."""
+        res = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE', 'device', 'list'], timeout=15)
+        for line in out(res).splitlines():
+            parts = re.split(r'(?<!\\):', line)
+            if len(parts) >= 3 and parts[1].strip() == 'wifi':
+                return parts[0].strip(), parts[2].strip()
+        # Scheda presente ma non ancora gestita da NetworkManager: la
+        # mostriamo lo stesso, invece di dire che non esiste.
+        try:
+            for name in sorted(os.listdir('/sys/class/net')):
+                if os.path.isdir('/sys/class/net/%s/wireless' % name):
+                    return name, 'unmanaged'
+        except Exception:
+            pass
+        return None, None
+
+    def _wifi_rfkill_blocked(self):
+        text = out(sh(['rfkill', 'list', 'wifi'], timeout=8))
+        return 'Soft blocked: yes' in text or 'Hard blocked: yes' in text
+
+    def _wifi_wake(self, allow_auth=False):
+        """Alimenta e aggancia la chiavetta USB prima di ogni tentativo.
+
+        Stessi passi del servizio di avvio: niente risparmio energia,
+        rfkill sbloccato, driver Realtek caricato, radio accesa. Sul
+        sistema installato i comandi di root chiedono la password di
+        sistema una volta sola, quando l'utente preme "Aggiorna elenco".
+        """
+        if allow_auth and not IS_LIVE:
+            self._sudo_authorize('KodaOS deve attivare la scheda Wi-Fi. '
+                                 'Inserisci la password del tuo account.')
+        for argv in (['rfkill', 'unblock', 'all'],
+                     ['modprobe', 'rtl8xxxu'],
+                     ['/usr/local/sbin/kodaos-wifi-fix', 'once']):
+            sh(argv, sudo=True, timeout=60)
+        # nmcli radio non richiede root: vale anche sul sistema installato.
+        sh(['nmcli', 'radio', 'wifi', 'on'], timeout=15)
+        sh(['nmcli', 'device', 'wifi', 'rescan'], timeout=20)
+
+    def _wifi_wake_then_scan(self):
+        self._wifi_wake(allow_auth=True)
+        GLib.idle_add(self._scan_wifi)
+        return GLib.SOURCE_REMOVE
+
+    def _scan_wifi(self, *args, user=False):
+        while self.wifi_list.get_first_child():
+            self.wifi_list.remove(self.wifi_list.get_first_child())
+        self._wifi_status_set(self.tr('Ricerca delle reti…'))
+        dev, state = self._wifi_dev()
+        if not dev:
+            if user and not IS_LIVE:
+                self._wifi_status_set(self.tr('Attivo la scheda Wi-Fi…'))
+                threading.Thread(target=self._wifi_wake_then_scan, daemon=True).start()
+                return GLib.SOURCE_REMOVE
+            self._wifi_wake()
+            dev, state = self._wifi_dev()
+        if not dev:
+            tries = getattr(self, '_wifi_tries', 0)
+            if not user and tries < 3:
+                self._wifi_tries = tries + 1
+                self._wifi_status_set(self.tr('Cerco la scheda Wi-Fi…'))
+                GLib.timeout_add(2500, self._scan_wifi)
+                return GLib.SOURCE_REMOVE
+            self._wifi_status_set(self.tr(
+                'Nessun adattatore Wi-Fi rilevato. Se usi una chiavetta USB, '
+                'inseriscila e premi "Aggiorna elenco": si accende da sola.'), 'koda-warn')
+            return GLib.SOURCE_REMOVE
+        self._wifi_tries = 0
+        res = sh(['nmcli', '-t', '-f', 'SSID,SIGNAL,SECURITY', 'device', 'wifi',
+                  'list', '--rescan', 'yes'], timeout=30)
+        text = out(res)
+        seen = set()
+        rows = 0
+        for line in text.splitlines():
+            parts = re.split(r'(?<!\\):', line)
+            if len(parts) < 3:
+                continue
+            ssid = parts[0].replace('\\:', ':').strip()
+            if not ssid or ssid in seen:
+                continue
+            seen.add(ssid)
+            signal = parts[1].strip()
+            security = parts[2].replace('\\:', ':').strip()
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.add_css_class('koda-tile')
+            img = Gtk.Image.new_from_icon_name('network-wireless-signal-good-symbolic')
+            img.set_pixel_size(20)
+            row.append(img)
+            name = Gtk.Label(label=ssid, xalign=0)
+            name.add_css_class('koda-name')
+            name.set_hexpand(True)
+            row.append(name)
+            detail = Gtk.Label(label='%s · %s%%' % (
+                self.tr('protetta') if security else self.tr('aperta'), signal))
+            detail.add_css_class('koda-detail')
+            row.append(detail)
+            if security:
+                locked = Gtk.Image.new_from_icon_name('channel-secure-symbolic')
+                locked.set_pixel_size(16)
+                locked.add_css_class('koda-lock')
+                row.append(locked)
+            row.set_cursor_from_name('pointer')
+            gesture = Gtk.GestureClick()
+            gesture.connect('released', lambda *_, s=ssid, sec=security: self._pick_wifi(s, sec))
+            row.add_controller(gesture)
+            self.wifi_list.append(row)
+            rows += 1
+        if rows:
+            self._wifi_status_set(self.tr('Reti trovate: %d — scegline una.') % rows)
+        elif self._wifi_rfkill_blocked():
+            self._wifi_status_set(self.tr(
+                'Il Wi-Fi è disattivato dal sistema. Premi "Aggiorna elenco" '
+                'per riattivarlo, oppure controlla l’interruttore sul PC.'), 'koda-warn')
+        else:
+            self._wifi_status_set(self.tr(
+                'Adattatore Wi-Fi pronto (%s), ma nessuna rete visibile. '
+                'Se la chiavetta è appena stata inserita, premi "Aggiorna elenco".' % dev), 'koda-warn')
+        return GLib.SOURCE_REMOVE
+
+    def _pick_wifi(self, ssid, security):
+        self.data['ssid'] = ssid
+        self.wifi_name.set_text(ssid)
+        self.wifi_pass.set_visible(bool(security))
+        self.wifi_form.set_reveal_child(True)
+        if not security:
+            self._wifi_connect()
+        else:
+            self.wifi_pass.grab_focus()
+
+    def _wifi_connect(self):
+        ssid = self.data.get('ssid')
+        if not ssid:
+            return
+        password = self.wifi_pass.get_text()
+        secure = self.wifi_pass.get_visible()
+        self.wifi_connect_btn.set_sensitive(False)
+        self._wifi_status_set(self.tr('Connessione a %s…') % ssid)
+        threading.Thread(target=self._wifi_connect_work,
+                         args=(ssid, password, secure), daemon=True).start()
+
+    def _wifi_connect_work(self, ssid, password, secure):
+        """Collega il Wi-Fi fuori dal thread grafico (l'attesa può durare)."""
+        try:
+            self._wifi_wake()
+            dev, _state = self._wifi_dev()
+            if not dev:
+                GLib.idle_add(self._wifi_done, False, self.tr(
+                    'Nessun adattatore Wi-Fi pronto. Inserisci la chiavetta USB, '
+                    'attendi qualche secondo e premi "Aggiorna elenco".'))
+                return
+
+            # NetworkManager permette all'utente della sessione di collegarsi
+            # senza sudo: così funziona anche sul sistema installato.
+            # Un profilo rimasto da un tentativo precedente può contenere la
+            # password sbagliata: lo togliamo, se i permessi lo consentono.
+            sh(['nmcli', 'connection', 'delete', 'id', ssid], timeout=15)
+            cmd = ['nmcli', '--wait', '60', 'device', 'wifi', 'connect', ssid]
+            if secure:
+                cmd += ['password', password]
+            res = sh(cmd, timeout=80)
+            if res is None:
+                GLib.idle_add(self._wifi_done, False, self.tr(
+                    'Tempo scaduto durante il collegamento: la rete non risponde. '
+                    'Riprova tra qualche secondo.'))
+                return
+            if res.returncode == 0 and self._wifi_is_up(dev):
+                GLib.idle_add(self._wifi_done, True, self.tr(
+                    'Connesso a %s · nessun dato inviato altrove.') % ssid)
+                return
+            err = ((res.stderr or '') + ' ' + (res.stdout or '')).lower()
+            if 'secrets were required' in err or 'psk' in err or '802-11-wireless-security' in err:
+                msg = self.tr('Il router ha rifiutato la password. Controlla maiuscole, '
+                              'numeri e simboli e riprova.')
+            elif 'no network with ssid' in err or 'not found' in err:
+                msg = self.tr('La rete "%s" non è più visibile: avvicinati al router '
+                              'e premi "Aggiorna elenco".') % ssid
+            elif 'not authorized' in err or 'permission' in err:
+                msg = self.tr('Permessi insufficienti per configurare il Wi-Fi in questa sessione.')
+            else:
+                msg = self.tr('Connessione non riuscita. Verifica che la chiavetta Wi-Fi '
+                              'sia inserita e che la password sia corretta.')
+            GLib.idle_add(self._wifi_done, False, msg)
+        except Exception as exc:
+            self._log('wifi: %s' % exc)
+            GLib.idle_add(self._wifi_done, False, self.tr(
+                'Errore durante il collegamento Wi-Fi. Riprova.'))
+
+    def _wifi_is_up(self, dev):
+        res = sh(['nmcli', '-t', '-f', 'GENERAL.STATE', 'device', 'show', dev], timeout=10)
+        return '100 (connected)' in out(res)
+
+    def _wifi_done(self, ok, message):
+        self.wifi_connect_btn.set_sensitive(True)
+        self._wifi_status_set(message, 'koda-ok' if ok else 'koda-warn')
+        if ok:
+            self.wifi_form.set_reveal_child(False)
+        return GLib.SOURCE_REMOVE
+
+    def step_identity(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+
+        grid = Gtk.Grid()
+        grid.set_column_spacing(12)
+        grid.set_row_spacing(6)
+        grid.set_column_homogeneous(True)
+        grid.set_hexpand(True)
+        lbl1 = Gtk.Label(label='Il tuo nome', xalign=0)
+        lbl1.add_css_class('koda-section')
+        grid.attach(lbl1, 0, 0, 1, 1)
+        lbl2 = Gtk.Label(label='Nome del dispositivo', xalign=0)
+        lbl2.add_css_class('koda-section')
+        grid.attach(lbl2, 1, 0, 1, 1)
+
+        self.name_entry = Gtk.Entry()
+        self.name_entry.add_css_class('koda-entry')
+        self.name_entry.set_text(self.data['fullname'])
+        self.name_entry.set_placeholder_text('Es. Maria Rossi')
+        self.name_entry.set_hexpand(True)
+        grid.attach(self.name_entry, 0, 1, 1, 1)
+
+        self.host_entry = Gtk.Entry()
+        self.host_entry.add_css_class('koda-entry')
+        self.host_entry.set_text(self.data['hostname'])
+        self.host_entry.set_placeholder_text('kodaos')
+        self.host_entry.set_hexpand(True)
+        grid.attach(self.host_entry, 1, 1, 1, 1)
+
+        pass_lbl = Gtk.Label(label='Password', xalign=0)
+        pass_lbl.add_css_class('koda-section')
+        pass_lbl.set_margin_top(8)
+        grid.attach(pass_lbl, 0, 2, 1, 1)
+        conf_lbl = Gtk.Label(label='Conferma password', xalign=0)
+        conf_lbl.add_css_class('koda-section')
+        conf_lbl.set_margin_top(8)
+        grid.attach(conf_lbl, 1, 2, 1, 1)
+
+        self.pass_entry = Gtk.Entry()
+        self.pass_entry.add_css_class('koda-entry')
+        self.pass_entry.set_visibility(False)
+        self.pass_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.pass_entry.set_placeholder_text('Almeno 4 caratteri')
+        self.pass_entry.set_hexpand(True)
+        grid.attach(self.pass_entry, 0, 3, 1, 1)
+
+        self.pass_confirm = Gtk.Entry()
+        self.pass_confirm.add_css_class('koda-entry')
+        self.pass_confirm.set_visibility(False)
+        self.pass_confirm.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.pass_confirm.set_placeholder_text('Ripeti la password')
+        self.pass_confirm.set_hexpand(True)
+        self.pass_confirm.connect('activate', lambda *_: self._go_next(None))
+        grid.attach(self.pass_confirm, 1, 3, 1, 1)
+        body.append(grid)
+
+        self.no_password = Gtk.CheckButton(
+            label='Nessuna password: entra direttamente, senza chiederla')
+        self.no_password.set_margin_top(6)
+        self.no_password.connect('toggled',
+                                 lambda box: self._toggle_password(box.get_active()))
+        body.append(self.no_password)
+
+        hint_text = self.tr(
+            'La password protegge il tuo dispositivo: serve per sbloccare il sistema, '
+            'installare app e reimpostarlo. Resta solo su questo computer e non viene '
+            'inviata da nessuna parte. Senza password entri con "Entra" dalla schermata '
+            'di blocco; il ripristino richiederà comunque di impostarne una.')
+        hint_text += ' ' + self.tr(
+            'Nella sessione live viene mantenuta fino al riavvio.'
+            if IS_LIVE else
+            'Il nome del dispositivo si può cambiare in seguito da Impostazioni → Sistema.')
+        hint = Gtk.Label(label=hint_text, xalign=0, wrap=True)
+        hint.add_css_class('koda-hint')
+        body.append(hint)
+
+        note = Gtk.Label(
+            label='Nessun account online richiesto: KodaOS non chiede e-mail, '
+                  'numeri di telefono o credenziali di servizi esterni.',
+            xalign=0, wrap=True)
+        note.add_css_class('koda-hint')
+        body.append(note)
+        return self.page('Il tuo profilo', 'Come vuoi essere chiamato su KodaOS?', body)
+
+    def step_appearance(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.swatches = []
+        lbl = Gtk.Label(label='Tema', xalign=0)
+        lbl.add_css_class('koda-section')
+        body.append(lbl)
+        themes = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        dark, dark_cb = self.tile('Scuro', 'KodaOS predefinito', active=True, radio=self._radio(),
+                                  icon='weather-clear-night-symbolic',
+                                  on_activate=lambda: self._set_theme('dark'))
+        light, _ = self.tile('Chiaro', 'Per ambienti luminosi', radio=dark_cb,
+                             icon='weather-clear-symbolic',
+                             on_activate=lambda: self._set_theme('light'))
+        themes.append(dark)
+        themes.append(light)
+        body.append(themes)
+
+        lbl2 = Gtk.Label(label='Colore accento', xalign=0)
+        lbl2.add_css_class('koda-section')
+        body.append(lbl2)
+        accents = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        for code, _color in ACCENTS:
+            b = Gtk.Box()
+            b.add_css_class('koda-swatch')
+            b.add_css_class('swatch-' + code)
+            b.set_size_request(26, 26)
+            b.set_valign(Gtk.Align.CENTER)
+            b.set_tooltip_text(code)
+            b.set_cursor_from_name('pointer')
+            click = Gtk.GestureClick()
+            click.connect('released', lambda *_a, c=code: self._set_accent(c))
+            b.add_controller(click)
+            if code == 'blue':
+                b.add_css_class('selected')
+            accents.append(b)
+            self.swatches.append((code, b))
+        body.append(accents)
+
+        self._wallpaper_tiles(body)
+
+        hint = Gtk.Label(
+            label='Lo sfondo KodaOS si adatta al tema. Dopo la configurazione puoi '
+                  'caricare una tua immagine da Impostazioni → Aspetto.',
+            xalign=0, wrap=True)
+        hint.add_css_class('koda-hint')
+        hint.set_margin_top(8)
+        body.append(hint)
+        return self.page('Aspetto', 'Tema, colore e sfondo del desktop.', body)
+
+    def _wallpaper_tiles(self, body):
+        lbl = Gtk.Label(label='Sfondo', xalign=0)
+        lbl.add_css_class('koda-section')
+        body.append(lbl)
+        walls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.wall_tiles = {}
+        wall_group = None
+        current = self.data.get('wallpaper') or 'dark'
+        for code, name in (('dark', 'KodaOS scuro'), ('light', 'KodaOS chiaro')):
+            btn = Gtk.ToggleButton()
+            btn.add_css_class('koda-wall-tile')
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            prev = picture(WALLPAPERS[code], 150, 84)
+            prev.set_size_request(150, 84)
+            inner.append(prev)
+            cap = Gtk.Label(label=name)
+            cap.add_css_class('koda-detail')
+            inner.append(cap)
+            btn.set_child(inner)
+            if wall_group is None:
+                wall_group = btn
+            else:
+                btn.set_group(wall_group)
+            if current == code:
+                btn.set_active(True)
+            btn.connect('clicked', lambda _b, c=code: self._set_wallpaper(c))
+            self.wall_tiles[code] = btn
+            walls.append(btn)
+
+        body.append(walls)
+
+    def _mark_wall(self, code):
+        if not getattr(self, 'wall_tiles', None):
+            return
+        for key, btn in self.wall_tiles.items():
+            btn.set_active(key == code)
+
+    def _set_theme(self, theme):
+        self.data['theme'] = theme
+        self.gset('org.gnome.desktop.interface', 'color-scheme',
+                  'prefer-dark' if theme == 'dark' else 'prefer-light')
+        self._apply_shell_theme(theme)
+        self._set_wallpaper('dark' if theme == 'dark' else 'light')
+
+    def _apply_shell_theme(self, theme):
+        if theme == 'light':
+            self.add_css_class('koda-light')
+        else:
+            self.remove_css_class('koda-light')
+        try:
+            self.backdrop.set_filename(WALLPAPERS['light' if theme == 'light' else 'dark'])
+        except Exception:
+            pass
+
+    def _set_accent(self, code):
+        self.data['accent'] = code
+        for c, b in self.swatches:
+            b.remove_css_class('selected')
+            if c == code:
+                b.add_css_class('selected')
+        self.gset('org.gnome.desktop.interface', 'accent-color', code)
+
+    def _set_wallpaper(self, code):
+        self.data['wallpaper'] = code
+        path = WALLPAPERS.get(code, WALLPAPERS['dark'])
+        uri = path if path.startswith('file://') else 'file://' + path
+        self.gset('org.gnome.desktop.background', 'picture-uri', "'%s'" % uri)
+        self.gset('org.gnome.desktop.background', 'picture-uri-dark', "'%s'" % uri)
+        self.gset('org.gnome.desktop.screensaver', 'picture-uri',
+                  "'file://%s'" % LOCK_WALLPAPER)
+        self.gset('org.gnome.shell.extensions.koda-widgets', 'desktop-wallpaper',
+                  "'%s'" % code)
+        self._mark_wall(code)
+
+    def step_favorites(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        grid = Gtk.Grid()
+        grid.set_column_spacing(10)
+        grid.set_row_spacing(10)
+        grid.set_column_homogeneous(True)
+        for i, (icon, desktop, label) in enumerate(APPS):
+            row, cb = self.tile(label, '', active=(desktop in self.data['favorites']), icon=icon,
+                                on_activate=lambda on, k=desktop: self._toggle_fav(k, on))
+            grid.attach(row, i % 2, i // 2, 1, 1)
+        body.append(grid)
+        hint = Gtk.Label(label='Le app scelte compaiono nel dock. Potrai aggiungerne altre in qualsiasi momento.',
+                         xalign=0, wrap=True)
+        hint.add_css_class('koda-hint')
+        body.append(hint)
+        return self.page('App preferite', 'Quali app vuoi avere sempre a portata di mano?',
+                         self.scrolled(body))
+
+    def _toggle_fav(self, key, on):
+        favs = self.data['favorites']
+        if on and key not in favs:
+            favs.append(key)
+        elif not on and key in favs:
+            favs.remove(key)
+
+    def step_privacy(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        items = [
+            ('Telemetria e diagnostica', 'Disattivate: nessun report lascia il dispositivo', False),
+            ('Pubblicità personalizzata', 'Nessun identificatore pubblicitario', False),
+            ('Posizione e cronologia cloud', 'Spente: i dati restano in locale', False),
+            ('Protezione antitracciamento', 'Attiva in Firefox, inclusi i fingerprint', True),
+        ]
+        for name, detail, enabled in items:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.add_css_class('koda-tile')
+            icon = Gtk.Image.new_from_icon_name('security-high-symbolic')
+            icon.set_pixel_size(22)
+            row.append(icon)
+            labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            n = Gtk.Label(label=name, xalign=0)
+            n.add_css_class('koda-name')
+            labels.append(n)
+            d = Gtk.Label(label=detail, xalign=0)
+            d.add_css_class('koda-detail')
+            labels.append(d)
+            labels.set_hexpand(True)
+            row.append(labels)
+            state = Gtk.Label(label='Attiva' if enabled else 'Disattivata')
+            state.add_css_class('koda-ok' if enabled else 'koda-warn')
+            state.add_css_class('koda-name')
+            row.append(state)
+            body.append(row)
+        note = Gtk.Label(
+            label='KodaOS rispetta il GDPR: nessun account online obbligatorio, nessun servizio cloud attivo, '
+                  'nessuna telemetria. Queste impostazioni sono fissate su “privacy” per scelta di KodaCell.',
+            xalign=0, wrap=True)
+        note.add_css_class('koda-hint')
+        note.set_margin_top(10)
+        body.append(note)
+        return self.page('Privacy', 'Le protezioni sono attive per impostazione predefinita.', body)
+
+    def step_sound(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        lbl = Gtk.Label(label='Volume', xalign=0)
+        lbl.add_css_class('koda-section')
+        body.append(lbl)
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        scale.set_value(self.data['volume'])
+        scale.set_draw_value(True)
+        scale.add_css_class('koda-scale')
+        scale.connect('value-changed', lambda s: self.data.update(volume=int(s.get_value())))
+        body.append(scale)
+
+        row, cb = self.tile('Suoni di sistema', 'Effetti sonori dell’interfaccia',
+                            icon='audio-volume-high-symbolic')
+        cb.set_active(True)
+        cb.connect('toggled', lambda b: self.data.update(sounds=b.get_active()))
+        body.append(row)
+        row2, cb2 = self.tile('Notifiche', 'Avvisi delle applicazioni sul desktop',
+                              icon='preferences-system-notifications-symbolic')
+        cb2.set_active(True)
+        cb2.connect('toggled', lambda b: self.data.update(notifications=b.get_active()))
+        body.append(row2)
+        return self.page('Suono e notifiche', 'Regola l’audio e gli avvisi della sessione.', body)
+
+    def step_summary(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.summary_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.append(self.summary_box)
+        brand = Gtk.Label(label='KodaOS 1.0 — KodaCell · ideato e realizzato da Lorenzo Valente', xalign=0)
+        brand.add_css_class('koda-hint')
+        body.append(brand)
+        return self.page('Tutto pronto', 'Controlla le scelte e avvia KodaOS.', self.scrolled(body))
+
+    def _fill_summary(self):
+        while self.summary_box.get_first_child():
+            self.summary_box.remove(self.summary_box.get_first_child())
+        d = self.data
+        names = dict((desktop, label) for _icon, desktop, label in APPS)
+        rows = [
+            ('Lingua', d['language_name']),
+            ('Tastiera', xkb_name(d['keyboard'].split('+')[0]) +
+             ((' · ' + d['keyboard'].split('+')[1]) if '+' in d['keyboard'] else '')),
+            ('Fuso orario', dict(TIMEZONES).get(d['timezone'], d['timezone'].replace('_', ' '))),
+            ('Rete', d['ssid'] or 'Nessuna rete (si può configurare dopo)'),
+            ('Nome', d['fullname'] or 'Koda'),
+            ('Dispositivo', d['hostname'] or 'kodaos'),
+            ('Tema', ('Scuro' if d['theme'] == 'dark' else 'Chiaro') + ' · ' +
+             ACCENT_NAMES.get(d['accent'], d['accent'])),
+            ('Dock', ', '.join(names[k] for k in d['favorites']) or 'Nessuna app'),
+            ('Browser', 'Firefox ESR (predefinito) · ricerca DuckDuckGo'),
+            ('Privacy', 'Telemetria disattivata · GDPR'),
+        ]
+        for k, v in rows:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.add_css_class('koda-tile')
+            row.add_css_class('compact')
+            key = Gtk.Label(label=k, xalign=0)
+            key.add_css_class('koda-detail')
+            key.set_size_request(120, -1)
+            row.append(key)
+            val = Gtk.Label(label=v, xalign=0, wrap=True)
+            val.add_css_class('koda-body')
+            val.set_hexpand(True)
+            row.append(val)
+            self.summary_box.append(row)
+
+    # ------------------------------------------------------------- navigate
+    def _show_step(self, index, forward=True):
+        self.index = index
+        self.stack.set_transition_type(
+            Gtk.StackTransitionType.SLIDE_LEFT if forward else Gtk.StackTransitionType.SLIDE_RIGHT)
+        name = 'step%d' % index
+        page = self.stack.get_child_by_name(name)
+        if page is None:
+            page = self.steps[index]()
+            self._constrain(page)
+            self.stack.add_named(page, name)
+        self.stack.set_visible_child_name(name)
+        if index == len(self.steps) - 1:
+            self._fill_summary()
+        self._localize(page)
+
+        for i, row in enumerate(self.step_widgets):
+            row.remove_css_class('active')
+            row.remove_css_class('done')
+            if i == index:
+                row.add_css_class('active')
+            elif i < index:
+                row.add_css_class('done')
+            self.step_numbers[i].set_text('✓' if i < index else str(i + 1))
+        self.toplabel.set_text(self.tr('PASSAGGIO %d DI %d · %s') % (
+            index + 1, len(self.steps), self.tr(STEP_LABELS[index]).upper()))
+        self.back_btn.set_visible(index > 0)
+        self.next_btn.set_label(self.tr('Inizia a usare KodaOS') if index == len(self.steps) - 1
+                                else self.tr('Continua'))
+        self._set_status('')
+
+    def _set_status(self, text, kind='hint'):
+        for cls in ('koda-hint', 'koda-ok', 'koda-warn'):
+            self.status.remove_css_class(cls)
+        self.status.add_css_class('koda-' + kind)
+        self.status.set_text(self.tr(text))
+
+    def _toggle_password(self, none):
+        for entry in (self.pass_entry, self.pass_confirm):
+            entry.set_sensitive(not none)
+        if none:
+            self.pass_entry.set_text('')
+            self.pass_confirm.set_text('')
+        # Un avviso sulla password (es. "almeno 4 caratteri") non deve
+        # restare a schermo quando si passa a "Nessuna password".
+        self._set_status('')
+
+    def _commit_identity(self):
+        fullname = self.name_entry.get_text().strip()
+        hostname = self.host_entry.get_text().strip().lower() or 'kodaos'
+        none = self.no_password.get_active()
+        password = '' if none else self.pass_entry.get_text()
+        confirm = '' if none else self.pass_confirm.get_text()
+        if not fullname:
+            self._set_status('Inserisci il tuo nome per continuare.', 'warn')
+            self.name_entry.grab_focus()
+            return False
+        if not re.match(r'^[a-z0-9][a-z0-9-]{0,62}$', hostname):
+            self._set_status('Nome dispositivo: usa solo lettere minuscole, numeri e trattini.', 'warn')
+            self.host_entry.grab_focus()
+            return False
+        if not none and len(password) < 4:
+            self._set_status('La password deve avere almeno 4 caratteri.', 'warn')
+            self.pass_entry.grab_focus()
+            return False
+        if not none and password != confirm:
+            self._set_status('Le due password non coincidono.', 'warn')
+            self.pass_confirm.grab_focus()
+            return False
+        self.data['fullname'] = fullname
+        self.data['hostname'] = hostname
+        self._password = password or None
+        return True
+
+    def _go_next(self, _btn):
+        if self.index == len(self.steps) - 1:
+            self._finish()
+            return
+        if self.index == 5 and not self._commit_identity():
+            return
+        self._show_step(self.index + 1, forward=True)
+
+    def _go_back(self, _btn):
+        if self.index > 0:
+            self._show_step(self.index - 1, forward=False)
+
+    # ---------------------------------------------------------------- apply
+    def _sudo(self, argv, stdin='', timeout=30):
+        """Usa sudo già autorizzato (live) senza fermarsi a chiedere nulla."""
+        try:
+            return subprocess.run(['sudo', '-n'] + argv, input=stdin, text=True,
+                                  capture_output=True, timeout=timeout)
+        except Exception as exc:
+            self._log('sudo %s: %s' % (' '.join(argv), exc))
+            return None
+
+    def _sudo_authorize(self, message=None):
+        """Chiede una volta la password di sistema e la usa per sudo.
+
+        Serve sul sistema installato, dove l'utente non ha sudo senza
+        password: la finestra kodaos-askpass restituisce la password attuale
+        e sudo la mette in cache per tutte le operazioni successive.
+        """
+        try:
+            if subprocess.run(['sudo', '-n', 'true'],
+                              stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode == 0:
+                return True
+        except Exception:
+            pass
+        env = dict(os.environ)
+        if message:
+            env['KODAOS_ASKPASS_TEXT'] = message
+        try:
+            dialog = subprocess.run(['/usr/local/bin/kodaos-askpass'],
+                                    capture_output=True, text=True,
+                                    timeout=180, env=env)
+        except Exception as exc:
+            self._log('kodaos-askpass: %s' % exc)
+            return False
+        password = (dialog.stdout or '').rstrip('\n')
+        if dialog.returncode != 0 or not password:
+            return False
+        try:
+            check = subprocess.run(['sudo', '-S', '-k', '-p', '', '-v'],
+                                   input=password + '\n', text=True,
+                                   capture_output=True, timeout=30)
+        except Exception as exc:
+            self._log('sudo -v: %s' % exc)
+            return False
+        if check.returncode != 0:
+            self._log('sudo -v: %s' % (check.stderr or '').strip())
+            return False
+        self._sudo_ready = True
+        return True
+
+    def _sudo_can(self, password=None):
+        """Verifica se possiamo usare sudo (in live è senza password)."""
+        try:
+            if subprocess.run(['sudo', '-n', 'true'],
+                              stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode == 0:
+                return True
+            if not password:
+                return False
+            check = subprocess.run(['sudo', '-S', '-k', '-p', '', '-v'],
+                                   input=password + '\n', text=True,
+                                   capture_output=True, timeout=20)
+            if check.returncode != 0:
+                self._log('sudo -v: %s' % (check.stderr or '').strip())
+                return False
+            return True
+        except Exception as exc:
+            self._log('verifica password: %s' % exc)
+            return False
+
+    def _apply(self):
+        d = self.data
+        self._apply_keyboard()
+        user = getpass.getuser()
+        locale = d.get('language') or 'it_IT.UTF-8'
+        privileged = self._sudo_can()
+        if not privileged and not IS_LIVE:
+            # Sul sistema installato l'account ha già una password (quella
+            # scelta in Calamares): la chiediamo una volta per applicare le
+            # scelte di sistema, compreso "Nessuna password" o una nuova.
+            privileged = self._sudo_authorize(
+                'Per applicare le impostazioni di sistema serve la password '
+                'attuale del tuo account. La scegli in Calamares durante '
+                'l’installazione di KodaOS.')
+        if not privileged:
+            self._log('sudo non disponibile: applico solo le impostazioni utente')
+        else:
+            self._set_timezone(d['timezone'])
+            self._set_hostname(d['hostname'])
+            if d['fullname']:
+                self._sudo(['usermod', '-c', d['fullname'], user])
+            if self._password:
+                self._sudo(['chpasswd'], stdin='%s:%s\n' % (user, self._password))
+            else:
+                # Account senza password: la schermata di blocco mostrerà
+                # "Entra" e GDM farà entrare senza chiedere nulla.
+                self._sudo(['passwd', '-d', user])
+                self._sudo(['gdbus', 'call', '--system',
+                            '--dest', 'org.freedesktop.Accounts',
+                            '--object-path', '/org/freedesktop/Accounts/User%d' % os.getuid(),
+                            '--method', 'org.freedesktop.Accounts.User.SetPasswordMode',
+                            '0'])
+            self._sudo(['/usr/local/sbin/kodaos-account-state'])
+            self._apply_locale(locale)
+            self._update_accounts_service(d.get('fullname') or '')
+        self.gset('org.gnome.system.locale', 'region', "'%s'" % locale)
+        theme = d.get('theme') or 'dark'
+        self.gset('org.gnome.desktop.interface', 'color-scheme',
+                  'prefer-dark' if theme == 'dark' else 'prefer-light')
+        self.gset('org.gnome.desktop.interface', 'accent-color', d.get('accent') or 'blue')
+        self._set_wallpaper(d.get('wallpaper') or 'dark')
+        favs = ', '.join("'%s'" % f for f in (d.get('favorites') or []))
+        self.gset('org.gnome.shell', 'favorite-apps', '[%s]' % favs)
+        self.gset('org.gnome.desktop.sound', 'event-sounds', 'true' if d['sounds'] else 'false')
+        self.gset('org.gnome.desktop.notifications', 'show-banners',
+                  'true' if d['notifications'] else 'false')
+        sh(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '%d%%' % d['volume']])
+        # Configurazione conclusa: le chiavette tornano ad aprirsi normalmente.
+        self.gset('org.gnome.desktop.media-handling', 'automount', 'true')
+        self.gset('org.gnome.desktop.media-handling', 'automount-open', 'true')
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(STATE_FILE, 'w', encoding='utf-8') as fh:
+            json.dump(d, fh, indent=2)
+        open(DONE_FILE, 'w').close()
+
+    def _update_accounts_service(self, fullname):
+        # Aggiorna nome e avatar mostrati nella schermata di accesso (GDM).
+        user = getpass.getuser()
+        icon_dir = '/var/lib/AccountsService/icons'
+        users_dir = '/var/lib/AccountsService/users'
+        target = users_dir + '/' + user
+        icon = icon_dir + '/' + user
+        self._sudo(['install', '-d', '-m', '0755', icon_dir, users_dir])
+        if not os.path.exists(LOGO):
+            return
+        self._sudo(['install', '-m', '0644', LOGO, icon])
+        keys = {}
+        current = self._sudo(['cat', target])
+        if current is not None and current.returncode == 0:
+            for line in (current.stdout or '').splitlines():
+                line = line.strip()
+                if '=' in line and not line.startswith('#'):
+                    name, value = line.split('=', 1)
+                    keys[name.strip()] = value.strip()
+        keys['RealName'] = fullname or keys.get('RealName') or user
+        keys['Icon'] = icon
+        content = '[User]\n' + ''.join('%s=%s\n' % (k, v) for k, v in keys.items())
+        self._sudo(['tee', target], stdin=content)
+        self._sudo(['chown', 'root:root', target])
+        self._sudo(['chmod', '0600', target])
+
+    def _log(self, message):
+        try:
+            os.makedirs(STATE_DIR, exist_ok=True)
+            with open(os.path.join(STATE_DIR, 'setup.log'), 'a', encoding='utf-8') as fh:
+                fh.write(message + '\n')
+        except Exception:
+            pass
+
+    def _finish(self):
+        if getattr(self, '_failed', False):
+            self._bye()
+            return
+        self.next_btn.set_sensitive(False)
+        self.next_btn.set_label(self.tr('Configurazione in corso…'))
+        self._set_status('Applico le impostazioni…')
+        try:
+            self._apply()
+        except Exception as exc:
+            self._failed = True
+            self._log('%s: %s' % (type(exc).__name__, exc))
+            try:
+                os.makedirs(STATE_DIR, exist_ok=True)
+                open(DONE_FILE, 'w').close()
+            except Exception:
+                pass
+            self._set_status('Alcune impostazioni non sono state applicate: le puoi '
+                             'ritoccare in Impostazioni.', 'warn')
+            self.next_btn.set_label(self.tr('Chiudi'))
+            self.next_btn.set_sensitive(True)
+            return
+        self._set_status('Fatto. Benvenuto in KodaOS.', 'ok')
+        sh(['notify-send', '-i', LOGO, self.tr('Benvenuto in KodaOS'),
+            self.tr('Configurazione completata · KodaCell · Lorenzo Valente')])
+        GLib.timeout_add(900, self._bye)
+
+    def _bye(self):
+        self._allow_close = True
+        self.revealer.set_reveal_child(False)
+        GLib.timeout_add(320, self.close)
+        return GLib.SOURCE_REMOVE
+
+
+if __name__ == '__main__':
+    autostart = '--autostart' in os.sys.argv
+    if autostart and os.path.exists(DONE_FILE):
+        raise SystemExit(0)
+    Setup().run([])

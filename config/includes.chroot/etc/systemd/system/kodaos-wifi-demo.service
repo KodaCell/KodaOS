@@ -1,0 +1,11 @@
+[Unit]
+Description=KodaOS virtual Wi-Fi radios
+After=NetworkManager.service kodaos-user-setup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kodaos-wifi-demo
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

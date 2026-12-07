@@ -1,0 +1,12 @@
+[Unit]
+Description=KodaOS orologio (RTC locale se c'e' Windows)
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kodaos-clock-setup
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

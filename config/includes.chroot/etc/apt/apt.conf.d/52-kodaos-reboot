@@ -1,0 +1,5 @@
+// KodaOS — gli aggiornamenti automatici di Debian devono attivarsi al riavvio.
+// Se unattended-upgrades non e' installato questo file non ha effetto.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "03:00";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "false";

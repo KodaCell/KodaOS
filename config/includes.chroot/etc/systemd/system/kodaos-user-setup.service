@@ -1,0 +1,13 @@
+[Unit]
+Description=KodaOS user setup
+Before=gdm3.service display-manager.service
+After=live-config.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kodaos-user-setup
+ExecStartPost=/usr/local/sbin/kodaos-account-state
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,349 @@
+#!/usr/bin/python3
+# KodaOS 1.0 — Ripristina KodaOS (KodaCell · Lorenzo Valente)
+import sys
+import threading
+
+import gi
+
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, '/usr/lib/kodaos')
+from koda_common import (IS_LIVE, LOGO, account_has_password, check_password,
+                         user_name)  # noqa: E402
+from koda_reset import log_out, perform_backup, perform_reset  # noqa: E402
+
+CSS = b"""
+window.koda-reset { background: @window_bg_color; }
+.koda-topbar { background: @headerbar_bg_color; border-bottom: 1px solid @borders; box-shadow: none; }
+.koda-wordmark { font-family: Inter; font-size: 13px; font-weight: 800; letter-spacing: .3px; color: @window_fg_color; }
+.koda-root { padding: 34px; }
+.koda-card {
+    background: @card_bg_color;
+    border: 1px solid @borders;
+    border-radius: 26px;
+    box-shadow: 0 24px 64px alpha(@window_fg_color, 0.12);
+    padding: 34px 38px 28px 38px;
+}
+.koda-icon {
+    background: alpha(#e0534a, 0.14);
+    border: 1px solid alpha(#e0534a, 0.28);
+    border-radius: 20px;
+    padding: 14px;
+}
+.koda-title { font-family: Inter; font-size: 25px; font-weight: 800; color: @window_fg_color; }
+.koda-subtitle { font-family: Inter; font-size: 13px; color: alpha(@window_fg_color, 0.62); }
+.koda-section { font-family: Inter; font-size: 12px; font-weight: 700; color: alpha(@window_fg_color, 0.60); }
+.koda-hint { font-family: Inter; font-size: 12px; color: alpha(@window_fg_color, 0.52); }
+.koda-warn { font-family: Inter; font-size: 12px; color: #e0534a; }
+entry.koda-entry {
+    background: alpha(@view_bg_color, 0.72);
+    color: @window_fg_color;
+    border: 1px solid @borders; border-radius: 11px;
+    padding: 10px 12px; font-family: Inter; font-size: 14px;
+    caret-color: @accent_color; transition: border-color 160ms ease;
+}
+entry.koda-entry:focus { border-color: @accent_color; }
+button.koda-danger {
+    background: linear-gradient(180deg, #e0534a 0%, #b8372e 100%);
+    color: #ffffff; font-family: Inter; font-weight: 700; font-size: 14px;
+    border-radius: 13px; padding: 11px 30px; border: none;
+    box-shadow: 0 10px 26px alpha(#b8372e, 0.32);
+}
+button.koda-danger:hover { background: linear-gradient(180deg, #ed655c 0%, #c94339 100%); }
+button.koda-ghost {
+    background-image: linear-gradient(alpha(@window_fg_color, 0.08), alpha(@window_fg_color, 0.08));
+    border: none; box-shadow: none;
+    color: @window_fg_color; font-family: Inter; font-size: 13px; font-weight: 600;
+    border-radius: 12px; padding: 9px 20px;
+}
+button.koda-ghost:hover { background-image: linear-gradient(alpha(@window_fg_color, 0.14), alpha(@window_fg_color, 0.14)); }
+checkbutton.koda-check { font-family: Inter; font-size: 13px; color: @window_fg_color; }
+.koda-spinner { color: #e0534a; }
+.koda-ok-icon {
+    background: alpha(@accent_bg_color, 0.16);
+    border: 1px solid alpha(@accent_bg_color, 0.35);
+    border-radius: 28px; padding: 20px;
+}
+"""
+
+
+def install_css():
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS)
+    display = Gdk.Display.get_default()
+    if display is not None:
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def picture(path, size):
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+        return Gtk.Image.new_from_pixbuf(pb)
+    except Exception:
+        return Gtk.Image.new_from_icon_name('edit-clear-all-symbolic')
+
+
+def icon(name, size=26):
+    image = Gtk.Image.new_from_icon_name(name)
+    image.set_pixel_size(size)
+    return image
+
+
+class ResetWindow(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='Ripristina KodaOS')
+        install_css()
+        self._has_password = account_has_password(user_name())
+        self.set_default_size(700, 680)
+        self.set_resizable(False)
+        self.add_css_class('koda-reset')
+
+        header = Gtk.HeaderBar()
+        header.add_css_class('koda-topbar')
+        title = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title.append(picture(LOGO, 18))
+        mark = Gtk.Label(label='Ripristina KodaOS')
+        mark.add_css_class('koda-wordmark')
+        title.append(mark)
+        header.set_title_widget(title)
+        self.set_titlebar(header)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        root.add_css_class('koda-root')
+        root.set_halign(Gtk.Align.CENTER)
+        root.set_valign(Gtk.Align.CENTER)
+        root.set_hexpand(True)
+        root.set_vexpand(True)
+        self.set_child(root)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        card.add_css_class('koda-card')
+        card.set_size_request(590, -1)
+        self.card = card
+        root.append(card)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(260)
+        card.append(self.stack)
+        self.stack.add_named(self._form(), 'form')
+        self.stack.add_named(self._progress(), 'progress')
+        self.stack.add_named(self._done(), 'done')
+
+    # ------------------------------------------------------------------ form
+    def _form(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        badge = Gtk.Box()
+        badge.add_css_class('koda-icon')
+        badge.append(icon('edit-clear-all-symbolic', 30))
+        top.append(badge)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        t = Gtk.Label(label='Ripristina KodaOS', xalign=0)
+        t.add_css_class('koda-title')
+        titles.append(t)
+        s = Gtk.Label(label='Riporta il sistema alle impostazioni iniziali, senza toccare i tuoi file.',
+                      xalign=0, wrap=True)
+        s.add_css_class('koda-subtitle')
+        titles.append(s)
+        titles.set_hexpand(True)
+        top.append(titles)
+        box.append(top)
+
+        sep = Gtk.Box()
+        sep.set_size_request(-1, 1)
+        sep.set_margin_top(4)
+        sep.set_margin_bottom(4)
+        sep.add_css_class('koda-hint')
+        box.append(sep)
+
+        lbl = Gtk.Label(label='PASSWORD DEL TUO ACCOUNT' if self._has_password
+                        else 'CONFERMA IL RIPRISTINO', xalign=0)
+        lbl.add_css_class('koda-section')
+        box.append(lbl)
+        self.pw_entry = Gtk.Entry()
+        self.pw_entry.add_css_class('koda-entry')
+        if self._has_password:
+            self.pw_entry.set_visibility(False)
+            self.pw_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+            self.pw_entry.set_placeholder_text('Inserisci la password per confermare')
+        else:
+            self.pw_entry.set_placeholder_text('Scrivi CONFERMA (tutto maiuscolo) per confermare')
+        self.pw_entry.connect('activate', lambda _e: self._on_reset(None))
+        box.append(self.pw_entry)
+
+        if self._has_password:
+            hint_text = ('In live è la password scelta nella configurazione iniziale '
+                         '(se non l’hai cambiata: koda).' if IS_LIVE else
+                         'Per sicurezza la password è obbligatoria: senza di essa il ripristino non parte.')
+        else:
+            hint_text = ('Il tuo account non ha una password: per confermare scrivi '
+                         'CONFERMA nel campo qui sopra.')
+        hint = Gtk.Label(label=hint_text, xalign=0, wrap=True)
+        hint.add_css_class('koda-hint')
+        box.append(hint)
+
+        self.wipe_check = Gtk.CheckButton(
+            label='Elimina anche i file personali (Documenti, Immagini, Musica, …)')
+        self.wipe_check.add_css_class('koda-check')
+        self.wipe_check.set_margin_top(6)
+        box.append(self.wipe_check)
+
+        warn = Gtk.Label(
+            label='Verranno ripristinate impostazioni, tema e configurazione iniziale. '
+                  'Le app installate restano. L’operazione non può essere annullata.',
+            xalign=0, wrap=True)
+        warn.add_css_class('koda-warn')
+        warn.set_margin_top(6)
+        box.append(warn)
+
+        self.status = Gtk.Label(label='', xalign=0, wrap=True)
+        self.status.add_css_class('koda-warn')
+        box.append(self.status)
+
+        self.backup_status = Gtk.Label(label='', xalign=0, wrap=True)
+        self.backup_status.add_css_class('koda-hint')
+        box.append(self.backup_status)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        footer.set_margin_top(14)
+        cancel = Gtk.Button(label='Annulla')
+        cancel.add_css_class('koda-ghost')
+        cancel.connect('clicked', lambda _b: self.close())
+        footer.append(cancel)
+        self.backup_btn = Gtk.Button(label='Crea backup')
+        self.backup_btn.add_css_class('koda-ghost')
+        self.backup_btn.connect('clicked', self._on_backup)
+        footer.append(self.backup_btn)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        footer.append(spacer)
+        self.reset_btn = Gtk.Button(label='Ripristina KodaOS')
+        self.reset_btn.add_css_class('koda-danger')
+        self.reset_btn.connect('clicked', self._on_reset)
+        footer.append(self.reset_btn)
+        box.append(footer)
+        return box
+
+    def _progress(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        box.set_halign(Gtk.Align.CENTER)
+        box.set_valign(Gtk.Align.CENTER)
+        box.set_margin_top(40)
+        box.set_margin_bottom(40)
+        spinner = Gtk.Spinner()
+        spinner.add_css_class('koda-spinner')
+        spinner.set_size_request(46, 46)
+        spinner.start()
+        box.append(spinner)
+        t = Gtk.Label(label='Ripristino in corso…')
+        t.add_css_class('koda-title')
+        box.append(t)
+        self.progress_label = Gtk.Label(label='Ripulisco impostazioni e tema')
+        self.progress_label.add_css_class('koda-subtitle')
+        box.append(self.progress_label)
+        return box
+
+    def _done(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box.set_halign(Gtk.Align.CENTER)
+        box.set_valign(Gtk.Align.CENTER)
+        box.set_margin_top(36)
+        box.set_margin_bottom(36)
+        badge = Gtk.Box()
+        badge.add_css_class('koda-ok-icon')
+        badge.append(icon('emblem-ok-symbolic', 44))
+        badge.set_halign(Gtk.Align.CENTER)
+        box.append(badge)
+        t = Gtk.Label(label='KodaOS è stato ripristinato')
+        t.add_css_class('koda-title')
+        box.append(t)
+        s = Gtk.Label(label='Al prossimo accesso ricomparirà la configurazione iniziale.',
+                      wrap=True, justify=Gtk.Justification.CENTER)
+        s.add_css_class('koda-subtitle')
+        box.append(s)
+        close = Gtk.Button(label='Esci ora')
+        close.add_css_class('koda-ghost')
+        close.set_halign(Gtk.Align.CENTER)
+        close.connect('clicked', lambda _b: log_out())
+        box.append(close)
+        return box
+
+    # --------------------------------------------------------------- actions
+    def _on_reset(self, _btn):
+        text = self.pw_entry.get_text().strip()
+        if self._has_password:
+            if not check_password(text, user_name()):
+                self.status.set_text('Password errata. Il ripristino non è stato eseguito.')
+                self._shake()
+                return
+        elif text != 'CONFERMA':
+            self.status.set_text('Scrivi CONFERMA (tutto maiuscolo) per confermare il ripristino.')
+            self._shake()
+            return
+        self.status.set_text('')
+        self.reset_btn.set_sensitive(False)
+        self.backup_btn.set_sensitive(False)
+        self.stack.set_visible_child_name('progress')
+        GLib.timeout_add(400, self._run_reset)
+
+    def _on_backup(self, _btn):
+        self.backup_status.set_text('Creazione del backup in corso…')
+        self.backup_btn.set_sensitive(False)
+        self.reset_btn.set_sensitive(False)
+
+        def work():
+            try:
+                path = perform_backup()
+                GLib.idle_add(self._backup_done, path, None)
+            except Exception as exc:
+                GLib.idle_add(self._backup_done, None, exc)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _backup_done(self, path, error):
+        self.backup_btn.set_sensitive(True)
+        self.reset_btn.set_sensitive(True)
+        if error is not None:
+            self.backup_status.set_text('Backup non riuscito: %s' % error)
+        else:
+            self.backup_status.set_text('Backup creato: %s' % path)
+        return GLib.SOURCE_REMOVE
+
+    def _run_reset(self):
+        self.progress_label.set_text('Elimino impostazioni e tema…')
+        try:
+            perform_reset(self.wipe_check.get_active())
+        except Exception as exc:
+            self.stack.set_visible_child_name('form')
+            self.reset_btn.set_sensitive(True)
+            self.status.set_text('Errore durante il ripristino: %s' % exc)
+            return GLib.SOURCE_REMOVE
+        self.stack.set_visible_child_name('done')
+        GLib.timeout_add(2600, lambda: (log_out(), GLib.SOURCE_REMOVE)[1])
+        return GLib.SOURCE_REMOVE
+
+    def _shake(self):
+        # lampeggio del riquadro per segnalare la password errata
+        for index, opacity in enumerate((0.55, 1.0, 0.55, 1.0)):
+            GLib.timeout_add(70 * (index + 1),
+                             lambda value=opacity: (self.card.set_opacity(value), GLib.SOURCE_REMOVE)[1])
+
+
+class ResetApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id='com.kodacell.Reset')
+        self.connect('activate', self.on_activate)
+
+    def on_activate(self, _app):
+        self.window = ResetWindow(self)
+        self.window.present()
+
+
+if __name__ == '__main__':
+    ResetApp().run([])

@@ -1,0 +1,37 @@
+#!/usr/bin/python3
+# KodaOS — sincronizza tema chiaro/scuro con TUTTO il sistema.
+import sys
+
+import gi
+
+gi.require_version('Gio', '2.0')
+from gi.repository import Gio, GLib  # noqa: E402
+
+sys.path.insert(0, '/usr/lib/kodaos')
+from koda_common import THEMES, apply_theme  # noqa: E402
+
+
+def main():
+    iface = Gio.Settings.new('org.gnome.desktop.interface')
+    state = {'busy': False}
+
+    def sync(*_args):
+        if state['busy']:
+            return
+        state['busy'] = True
+        try:
+            mode = 'light' if iface.get_string('color-scheme') == 'prefer-light' else 'dark'
+            theme = THEMES[mode]
+            if iface.get_string('gtk-theme') != theme['gtk'] or \
+               iface.get_string('icon-theme') != theme['icons']:
+                apply_theme(mode, iface.get_string('accent-color'))
+        finally:
+            state['busy'] = False
+
+    iface.connect('changed::color-scheme', sync)
+    loop = GLib.MainLoop()
+    loop.run()
+
+
+if __name__ == '__main__':
+    main()

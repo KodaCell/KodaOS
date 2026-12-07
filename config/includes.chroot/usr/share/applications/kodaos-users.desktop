@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Utenti
+Name[en]=Users
+Comment=Gestisci gli account del dispositivo
+Comment[en]=Manage device accounts
+Exec=/usr/local/bin/kodaos-settings --page utenti
+Icon=system-users
+Terminal=false
+Categories=System;Settings;
+Keywords=utenti;account;utente;users;
+StartupNotify=true

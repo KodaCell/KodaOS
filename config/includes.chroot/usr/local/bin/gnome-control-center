@@ -1,0 +1,7 @@
+#!/bin/sh
+# KodaOS: senza argomenti apre le Impostazioni KodaOS; per i pannelli
+# specifici (Bluetooth, data/ora, …) passa al Centro di controllo GNOME.
+if [ "$#" -eq 0 ]; then
+    exec /usr/local/bin/kodaos-settings
+fi
+exec /usr/bin/gnome-control-center "$@"

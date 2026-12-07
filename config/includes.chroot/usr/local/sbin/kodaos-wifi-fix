@@ -1,0 +1,100 @@
+#!/bin/sh
+# KodaOS — chiavetta Wi-Fi USB (Realtek/TP-Link): sempre alimentata e agganciata.
+#
+# 1) niente autosuspend sul bus USB: la chiavetta resta accesa e non perde
+#    il segnale quando il PC e' fermo;
+# 2) rfkill sbloccato e radio NetworkManager accesa;
+# 3) rtl8xxxu caricato e agganciato anche agli ID TP-Link non elencati;
+# 4) risparmio energia Wi-Fi disattivato sull'interfaccia.
+#
+# Uso: kodaos-wifi-fix [once]   ("once" = passata singola, per la regola udev)
+
+log() { echo "kodaos-wifi: $*"; }
+
+power_on() {
+    # Vale anche per i dispositivi che verranno enumerati dopo.
+    if [ -w /sys/module/usbcore/parameters/autosuspend ]; then
+        echo -1 > /sys/module/usbcore/parameters/autosuspend 2>/dev/null
+    fi
+    for d in /sys/bus/usb/devices/*; do
+        [ -f "$d/idVendor" ] || continue
+        case "$(cat "$d/idVendor" 2>/dev/null)" in
+            2357|0bda)
+                [ -w "$d/power/control" ] && echo on > "$d/power/control" 2>/dev/null
+                for intf in "$d"/*:*; do
+                    [ -w "$intf/power/control" ] && echo on > "$intf/power/control" 2>/dev/null
+                done
+                ;;
+        esac
+    done
+}
+
+bind_dongles() {
+    [ -w /sys/bus/usb/drivers/rtl8xxxu/new_id ] || return 0
+    for d in /sys/bus/usb/devices/*; do
+        [ -f "$d/idVendor" ] || continue
+        case "$(cat "$d/idVendor" 2>/dev/null)" in
+            2357|0bda) ;;
+            *) continue ;;
+        esac
+        [ -e "$d/driver" ] && continue
+        vendor_specific=0
+        for intf in "$d"/*:*; do
+            [ -f "$intf/bInterfaceClass" ] || continue
+            [ "$(cat "$intf/bInterfaceClass" 2>/dev/null)" = "ff" ] && vendor_specific=1
+        done
+        [ "$vendor_specific" = 1 ] || continue
+        echo "$(cat "$d/idVendor") $(cat "$d/idProduct")" \
+            > /sys/bus/usb/drivers/rtl8xxxu/new_id 2>/dev/null
+    done
+}
+
+power_save_off() {
+    for n in /sys/class/net/*; do
+        [ -d "$n/wireless" ] || continue
+        iface=$(basename "$n")
+        iw dev "$iface" set power_save off 2>/dev/null && log "power save off su $iface"
+        # Una scheda arrivata dopo NetworkManager può restare "unmanaged":
+        # senza questo passaggio il pannello Wi-Fi non la vede.
+        nmcli device set "$iface" managed yes >/dev/null 2>&1
+    done
+}
+
+wifi_radio_on() {
+    if command -v nmcli >/dev/null 2>&1; then
+        nmcli radio wifi on >/dev/null 2>&1
+        nmcli device wifi rescan >/dev/null 2>&1
+    fi
+}
+
+power_on
+if command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock all 2>/dev/null
+fi
+# Driver delle chiavette USB più diffuse (il kernel aggancia da solo gli ID
+# che conosce; per gli altri c'è bind_dongles). Errori ignorati: il modulo
+# può non essere compilato.
+for m in rtl8xxxu rtl8192cu r8188eu mt7601u rt2800usb ath9k_htc carl9170; do
+    modprobe "$m" 2>/dev/null
+done
+
+if [ "${1:-}" = "once" ]; then
+    bind_dongles
+    power_save_off
+    wifi_radio_on
+    exit 0
+fi
+
+# All'avvio il dongle puo' enumerarsi in ritardo: quindici passate da un
+# secondo coprono anche le schede madri lente.
+i=0
+while [ "$i" -lt 15 ]; do
+    power_on
+    bind_dongles
+    power_save_off
+    i=$((i + 1))
+    sleep 1
+done
+
+wifi_radio_on
+exit 0

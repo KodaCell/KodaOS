@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Informazioni su KodaOS
+Comment=Scopri KodaOS e KodaCell
+Exec=firefox-esr file:///usr/share/kodaos/about/index.html
+Icon=kodaos-logo
+Terminal=false
+Categories=System;
+Keywords=about;informazioni;kodaos;kodacell;

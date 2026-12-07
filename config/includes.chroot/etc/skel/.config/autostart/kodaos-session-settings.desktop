@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=KodaOS Session Settings
+Comment=Applica dock e preferiti in stile macOS
+Exec=/usr/local/bin/kodaos-session-settings
+OnlyShowIn=GNOME;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

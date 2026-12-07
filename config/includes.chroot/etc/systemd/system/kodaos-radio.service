@@ -1,0 +1,13 @@
+[Unit]
+Description=KodaOS radio enable (Wi-Fi/Bluetooth)
+After=systemd-rfkill.service
+Before=bluetooth.service NetworkManager.service
+ConditionPathExists=/usr/sbin/rfkill
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kodaos-radio-setup
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

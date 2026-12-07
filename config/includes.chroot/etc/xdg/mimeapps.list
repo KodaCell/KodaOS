@@ -1,0 +1,11 @@
+[Default Applications]
+application/x-ms-dos-executable=kodaos-windows.desktop
+application/x-msdownload=kodaos-windows.desktop
+application/x-msi=kodaos-windows.desktop
+application/vnd.microsoft.portable-executable=kodaos-windows.desktop
+
+[Added Associations]
+application/x-ms-dos-executable=kodaos-windows.desktop;
+application/x-msdownload=kodaos-windows.desktop;
+application/x-msi=kodaos-windows.desktop;
+application/vnd.microsoft.portable-executable=kodaos-windows.desktop;

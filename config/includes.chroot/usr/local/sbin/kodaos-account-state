@@ -1,0 +1,29 @@
+#!/bin/sh
+# KodaOS — stato password degli utenti, per la schermata di blocco.
+# Scrive /run/kodaos/account-passwords: "<utente> none|set" in base al campo
+# password di /etc/shadow. Gira come root (servizio + timer).
+OUT=/run/kodaos/account-passwords
+TMP="${OUT}.tmp"
+
+mkdir -p /run/kodaos
+: > "$TMP" 2>/dev/null || exit 0
+
+getent passwd | while IFS=: read -r name _ uid _ _ home shell; do
+    case "$uid" in
+        ''|*[!0-9]*) continue ;;
+    esac
+    [ "$uid" -ge 1000 ] 2>/dev/null || continue
+    [ "$uid" -lt 60000 ] 2>/dev/null || continue
+    case "$shell" in
+        */nologin|*/false|'') continue ;;
+    esac
+    hash=$(getent shadow "$name" 2>/dev/null | cut -d: -f2)
+    case "$hash" in
+        ''|'!'*|'*') echo "$name none" >> "$TMP" ;;
+        *) echo "$name set" >> "$TMP" ;;
+    esac
+done
+
+chmod 644 "$TMP" 2>/dev/null || true
+mv -f "$TMP" "$OUT" 2>/dev/null || true
+exit 0

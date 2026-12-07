@@ -1,0 +1,93 @@
+.kodaos-menu-button .kodaos-menu-label {
+    font-weight: 700;
+    padding: 0 2px;
+}
+
+.kodaos-hero { padding: 10px 12px 8px 12px; }
+
+.kodaos-hero-name {
+    font-family: Inter;
+    font-weight: 700;
+    font-size: 14px;
+    color: #f4f7ff;
+}
+
+.kodaos-hero-sub {
+    font-family: Inter;
+    font-size: 11px;
+    color: rgba(214, 226, 255, 0.55);
+}
+
+/* Tema chiaro: pannello, menu KodaOS e dock diventano bianchi. */
+#panel.kodaos-light {
+    background-color: rgba(250, 251, 255, 0.97);
+    border-bottom: 1px solid rgba(20, 28, 52, 0.08);
+    color: #10162b;
+}
+
+#panel.kodaos-light .panel-button {
+    color: #10162b;
+}
+
+#panel.kodaos-light .panel-button:hover,
+#panel.kodaos-light .panel-button:active {
+    background-color: rgba(20, 28, 52, 0.08);
+}
+
+#panel.kodaos-light .clock-display,
+#panel.kodaos-light .clock {
+    color: #10162b;
+}
+
+.popup-menu-content.kodaos-light {
+    background-color: rgba(250, 251, 255, 0.98);
+    border: 1px solid rgba(20, 28, 52, 0.12);
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(20, 28, 52, 0.18);
+    color: #10162b;
+}
+
+.popup-menu-content.kodaos-light .popup-menu-item {
+    color: #10162b;
+    border-radius: 10px;
+}
+
+.popup-menu-content.kodaos-light .popup-menu-item:hover,
+.popup-menu-content.kodaos-light .popup-menu-item:focus,
+.popup-menu-content.kodaos-light .popup-menu-item:checked {
+    background-color: rgba(20, 28, 52, 0.08);
+    color: #10162b;
+}
+
+.popup-menu-content.kodaos-light .popup-menu-item StLabel,
+.popup-menu-content.kodaos-light .popup-menu-item StIcon,
+.popup-menu-content.kodaos-light .popup-menu-item:insensitive StLabel,
+.popup-menu-content.kodaos-light .popup-menu-item:insensitive StIcon {
+    color: #10162b;
+}
+
+.popup-menu-content.kodaos-light .popup-separator-menu-item {
+    background-color: rgba(20, 28, 52, 0.12);
+}
+
+.popup-menu-content.kodaos-light .kodaos-hero-name {
+    color: #10162b;
+}
+
+.popup-menu-content.kodaos-light .kodaos-hero-sub {
+    color: rgba(28, 38, 64, 0.62);
+}
+
+#dashtodockContainer.kodaos-light #dash {
+    background-color: rgba(250, 251, 255, 0.96);
+    border: 1px solid rgba(20, 28, 52, 0.10);
+    box-shadow: 0 18px 44px rgba(20, 28, 52, 0.18);
+}
+
+#dashtodockContainer.kodaos-light #dash .app-well-app:hover {
+    background-color: rgba(20, 28, 52, 0.08);
+}
+
+#dashtodockContainer.kodaos-light #dash .app-well-app-running-dot {
+    background-color: #2a5fe8;
+}

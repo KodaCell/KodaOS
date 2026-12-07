@@ -1,0 +1,12 @@
+#!/usr/bin/python3
+# KodaOS — cambio tema rapido (KodaCell · Lorenzo Valente)
+import sys
+
+sys.path.insert(0, '/usr/lib/kodaos')
+from koda_common import ACCENTS, apply_theme, current_theme  # noqa: E402
+
+mode = sys.argv[1] if len(sys.argv) > 1 else 'toggle'
+if mode == 'toggle':
+    mode = 'light' if current_theme() == 'dark' else 'dark'
+accent = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] in ACCENTS else None
+apply_theme(mode, accent)

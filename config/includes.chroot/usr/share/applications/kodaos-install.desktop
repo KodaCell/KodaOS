@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Installa KodaOS
+Comment=Installa KodaOS su disco · KodaCell · Lorenzo Valente
+Exec=/usr/local/bin/kodaos-install
+Icon=kodaos-logo
+Terminal=false
+Categories=System;
+Keywords=installa;install;disco;calamares;
+StartupNotify=true

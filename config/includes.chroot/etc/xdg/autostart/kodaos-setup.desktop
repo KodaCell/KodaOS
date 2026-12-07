@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=KodaOS Setup
+Comment=Configurazione iniziale di KodaOS
+Exec=sh -c "sleep 1; exec /usr/local/bin/kodaos-firstrun"
+Icon=kodaos-logo
+Terminal=false
+OnlyShowIn=GNOME;
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=0
+NoDisplay=true

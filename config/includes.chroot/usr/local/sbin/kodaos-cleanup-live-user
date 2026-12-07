@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rimuove l'utente live dopo l'installazione, solo se esiste un altro account reale.
+set -u
+other=$(awk -F: '$3 >= 1000 && $3 < 60000 && $1 != "koda" { print $1; exit }' /etc/passwd)
+[ -n "$other" ] || exit 0
+userdel -r koda 2>/dev/null || true
+rm -f /var/lib/AccountsService/users/koda
+exit 0

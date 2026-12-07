@@ -1,0 +1,17 @@
+#!/bin/sh
+# Su VirtualBox senza Guest Additions il framebuffer parte a 1024x768:
+# sceglie la modalita' piu' alta disponibile tra quelle comuni 16:9/16:10.
+[ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" = "VirtualBox" ] || exit 0
+
+sleep 2
+OUT=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
+[ -n "$OUT" ] || exit 0
+
+for m in 1600x900 1440x900 1366x768 1280x720 1280x800 1152x864 1024x768; do
+    if xrandr 2>/dev/null | grep -qE "^[[:space:]]+$m[[:space:]]"; then
+        if xrandr --output "$OUT" --mode "$m" >/dev/null 2>&1; then
+            exit 0
+        fi
+    fi
+done
+exit 0

@@ -1,0 +1,9 @@
+# KodaOS — chiavette Wi-Fi Realtek/TP-Link
+# Alimentazione sempre attiva: senza sospensione del bus la chiavetta resta
+# accesa e mantiene il segnale anche quando il PC non viene usato.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2357", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0bda", ATTR{power/control}="on"
+# Inserimento a caldo: aggancia il driver e riaccende la radio.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2357", RUN+="/usr/local/sbin/kodaos-wifi-fix once"
+# Niente risparmio energia sull'interfaccia wireless.
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="wlan*", RUN+="/usr/sbin/iw dev %k set power_save off"

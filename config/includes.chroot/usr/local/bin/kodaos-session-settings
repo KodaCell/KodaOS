@@ -1,0 +1,43 @@
+#!/bin/sh
+# Applica le preferenze di sessione che il database dconf di sistema non
+# riesce a consegnare al primo avvio (GNOME Shell memorizza i propri valori
+# chiave nel dconf utente prima che il profilo di sistema sia leggibile).
+sleep 3
+
+uid="$(id -u)"
+: "${XDG_RUNTIME_DIR:=/run/user/$uid}"
+: "${DBUS_SESSION_BUS_ADDRESS:=unix:path=/run/user/$uid/bus}"
+export XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+
+# Se la configurazione iniziale è già stata completata, rispetta le app scelte.
+state="$HOME/.config/kodaos/setup.json"
+if [ -f "$state" ]; then
+    favs="$(python3 - "$state" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding='utf-8'))
+    print('[' + ', '.join("'%s'" % app for app in data.get('favorites', [])) + ']')
+except Exception:
+    print("['firefox-esr.desktop']")
+PY
+)"
+    gsettings set org.gnome.shell favorite-apps "$favs"
+else
+    gsettings set org.gnome.shell favorite-apps "['firefox-esr.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.TextEditor.desktop', 'libreoffice-writer.desktop', 'org.gnome.Settings.desktop']"
+fi
+gsettings set org.gnome.shell.extensions.dash-to-dock show-show-apps-button true
+gsettings set org.gnome.shell.extensions.dash-to-dock unity-backlit-items false
+# Riapplica la disposizione di barra/dock e il profilo animazioni scelti
+# dall'utente, così il login non li riporta ai valori di fabbrica.
+python3 - <<'PY'
+import sys
+sys.path.insert(0, '/usr/lib/kodaos')
+try:
+    from koda_common import apply_animations, apply_layout
+    apply_layout()
+    apply_animations()
+except Exception:
+    pass
+PY
+
+exit 0

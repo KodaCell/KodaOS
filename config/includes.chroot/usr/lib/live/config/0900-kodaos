@@ -1,0 +1,17 @@
+#!/bin/sh
+
+. /usr/lib/live/config.sh
+
+Init ()
+{
+	true
+}
+
+Config ()
+{
+	/usr/local/sbin/kodaos-live-user koda || true
+}
+
+Cmdline
+Init
+Config

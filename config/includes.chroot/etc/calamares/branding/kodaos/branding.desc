@@ -1,0 +1,43 @@
+---
+componentName: kodaos
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,620px
+windowPlacement: center
+
+strings:
+    productName:         KodaOS
+    shortProductName:    KodaOS
+    version:             "1.0"
+    shortVersion:        "1.0"
+    versionedName:       KodaOS 1.0
+    shortVersionedName:  KodaOS 1.0
+    bootloaderEntryName: KodaOS
+    productUrl:          https://kodacell.com
+    supportUrl:          https://kodacell.com
+    knownIssuesUrl:      https://kodacell.com
+    releaseNotesUrl:     https://kodacell.com
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo:         "kodaos-logo.png"
+    productIcon:         "kodaos-logo.png"
+    productWelcome:      "welcome.png"
+
+style:
+   SidebarBackground:          "#0b0d18"
+   SidebarText:                "#c9d3ff"
+   SidebarTextCurrent:         "#ffffff"
+   SidebarBackgroundCurrent:   "#2a5fe8"
+
+### SLIDESHOW
+#
+# La slideshow viene mostrata durante l'esecuzione dell'installazione.
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+uploadServer:
+    type:    "none"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=KodaOS Theme Sync
+Comment=Mantiene coerenti tema, icone e sfondi in tutto il sistema
+Exec=/usr/local/bin/kodaos-theme-sync
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=KodaGuard
+GenericName=Antivirus
+Comment=Protezione antivirus di KodaOS con ClamAV
+Exec=/usr/local/bin/kodaos-antivirus
+Icon=security-high
+Terminal=false
+Type=Application
+Categories=System;Security;
+Keywords=antivirus;virus;sicurezza;scansione;
+StartupNotify=true

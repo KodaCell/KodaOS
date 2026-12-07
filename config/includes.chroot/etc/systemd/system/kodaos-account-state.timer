@@ -1,0 +1,10 @@
+[Unit]
+Description=KodaOS account password state (refresh)
+
+[Timer]
+OnBootSec=2
+OnUnitActiveSec=15
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

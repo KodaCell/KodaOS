@@ -1,0 +1,690 @@
+#!/usr/bin/python3
+# KodaOS 1.0 — KodaGuard Antivirus (KodaCell · Lorenzo Valente)
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import gi
+
+gi.require_version('Gtk', '4.0')
+gi.require_version('Adw', '1')
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, '/usr/lib/kodaos')
+from koda_common import LOGO, current_theme, full_name, run, spawn  # noqa: E402
+
+APP_ID = 'com.kodacell.KodaGuard'
+STATE_DIR = os.path.expanduser('~/.config/kodaos')
+REPORT = os.path.join(STATE_DIR, 'antivirus.json')
+QUARANTINE = os.path.expanduser('~/.local/share/kodaos/quarantine')
+MANIFEST = os.path.join(QUARANTINE, 'index.json')
+CLAMSCAN = shutil.which('clamscan') or '/usr/bin/clamscan'
+
+CSS = b"""
+window.koda-guard { background: @window_bg_color; }
+.koda-brand { font-family: Inter; font-size: 15px; font-weight: 800; color: @window_fg_color; }
+.koda-hero { background: linear-gradient(140deg, alpha(@accent_bg_color, 0.22), alpha(@accent_bg_color, 0.05));
+             border: 1px solid alpha(@accent_bg_color, 0.28); border-radius: 22px; padding: 24px 26px; }
+.koda-title { font-family: Inter; font-size: 26px; font-weight: 800; color: @window_fg_color; }
+.koda-sub { font-family: Inter; font-size: 13px; color: alpha(@window_fg_color, 0.62); }
+.koda-card { background: @card_bg_color; border: 1px solid @borders; border-radius: 18px; padding: 14px 16px; }
+.koda-section { font-family: Inter; font-size: 11px; font-weight: 700; letter-spacing: .6px;
+                color: alpha(@window_fg_color, 0.55); }
+.koda-row { padding: 9px 6px; border-radius: 10px; }
+.koda-name { font-family: Inter; font-size: 13px; font-weight: 650; color: @window_fg_color; }
+.koda-detail { font-family: Inter; font-size: 11px; color: alpha(@window_fg_color, 0.56); }
+.koda-ok { color: #2eb67d; font-weight: 700; }
+.koda-danger { color: #e0534a; font-weight: 700; }
+.koda-warn { color: #e0a03a; }
+.koda-hint { font-family: Inter; font-size: 11px; color: alpha(@window_fg_color, 0.5); }
+.koda-pill { background: alpha(@accent_bg_color, 0.16); color: @accent_color; border-radius: 999px;
+             padding: 3px 10px; font-family: Inter; font-size: 10px; font-weight: 700; }
+.koda-pill-bad { background: alpha(#e0534a, 0.16); color: #e0534a; }
+button.koda-primary { background: @accent_bg_color; color: @accent_fg_color; font-family: Inter;
+                      font-weight: 700; font-size: 13px; border-radius: 12px; padding: 10px 22px; border: none; }
+button.koda-primary:hover { background: shade(@accent_bg_color, 1.08); }
+button.koda-ghost { background-image: linear-gradient(alpha(@window_fg_color, 0.08), alpha(@window_fg_color, 0.08));
+                    border: none; box-shadow: none; color: @window_fg_color; font-family: Inter;
+                    font-size: 12px; font-weight: 600; border-radius: 11px; padding: 8px 16px; }
+button.koda-ghost:hover { background-image: linear-gradient(alpha(@window_fg_color, 0.14), alpha(@window_fg_color, 0.14)); }
+button.koda-danger-btn { background: linear-gradient(180deg, #e0534a 0%, #b8372e 100%);
+                          color: #fff; font-family: Inter; font-weight: 700; font-size: 12px;
+                          border-radius: 11px; padding: 8px 16px; border: none; }
+.koda-file { font-family: Fira Code; font-size: 11px; color: alpha(@window_fg_color, 0.72); }
+.koda-progress { min-height: 46px; }
+.koda-big { font-family: Inter; font-size: 34px; font-weight: 800; color: @window_fg_color; }
+"""
+
+
+def install_css():
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS)
+    display = Gdk.Display.get_default()
+    if display is not None:
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def picture(path, size):
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+        return Gtk.Image.new_from_pixbuf(pb)
+    except Exception:
+        return Gtk.Image.new_from_icon_name('security-high-symbolic')
+
+
+def icon(name, size=20):
+    image = Gtk.Image.new_from_icon_name(name)
+    image.set_pixel_size(size)
+    return image
+
+
+def definitions():
+    try:
+        return [name for name in os.listdir('/var/lib/clamav') if name.endswith(('.cvd', '.cld'))]
+    except Exception:
+        return []
+
+
+def load_report():
+    try:
+        with open(REPORT, 'r', encoding='utf-8') as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
+
+def load_manifest():
+    try:
+        with open(MANIFEST, 'r', encoding='utf-8') as fh:
+            return json.load(fh)
+    except Exception:
+        return []
+
+
+def save_manifest(items):
+    os.makedirs(QUARANTINE, exist_ok=True)
+    with open(MANIFEST, 'w', encoding='utf-8') as fh:
+        json.dump(items, fh, indent=2)
+
+
+class GuardWindow(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='KodaGuard')
+        install_css()
+        self.set_default_size(980, 740)
+        self.set_size_request(840, 620)
+        self.add_css_class('koda-guard')
+
+        self._scanning = False
+        self._cancel = False
+        self._found = 0
+        self._started = 0
+        self._proc = None
+        self._elapsed_id = 0
+        self._detections = []
+
+        header = Adw.HeaderBar()
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.append(picture(LOGO, 18))
+        title = Gtk.Label(label='KodaGuard')
+        title.add_css_class('koda-brand')
+        box.append(title)
+        header.set_title_widget(box)
+
+        self.view = Adw.ViewStack()
+        switcher = Adw.ViewSwitcher()
+        switcher.set_stack(self.view)
+        switcher.set_policy(Adw.ViewSwitcherPolicy.WIDE)
+        header.set_title_widget(switcher)
+
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+
+        self.view.add_titled(self._page_overview(), 'overview', 'Panoramica')
+        self.view.add_titled(self._page_quarantine(), 'quarantine', 'Quarantena')
+        self.view.add_titled(self._page_settings(), 'settings', 'Impostazioni')
+
+        toolbar.set_content(self.view)
+        self.toast = Adw.ToastOverlay()
+        self.toast.set_child(toolbar)
+        self.set_content(self.toast)
+
+        self._refresh_status()
+        self._refresh_quarantine()
+
+    # ---------------------------------------------------------------- pages
+    def _scrolled(self, child):
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.set_vexpand(True)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer.set_halign(Gtk.Align.CENTER)
+        child.set_size_request(820, -1)
+        child.set_margin_top(26)
+        child.set_margin_bottom(40)
+        outer.append(child)
+        sw.set_child(outer)
+        return sw
+
+    def _page_overview(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+
+        hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
+        hero.add_css_class('koda-hero')
+        self._shield = Gtk.Image.new_from_icon_name('security-high-symbolic')
+        self._shield.set_pixel_size(66)
+        hero.append(self._shield)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self._state = Gtk.Label(label='Controllo…', xalign=0)
+        self._state.add_css_class('koda-title')
+        text.append(self._state)
+        self._detail = Gtk.Label(label='', xalign=0, wrap=True)
+        self._detail.add_css_class('koda-sub')
+        text.append(self._detail)
+        self._db_pill = Gtk.Label(label='', xalign=0)
+        self._db_pill.add_css_class('koda-pill')
+        self._db_pill.set_halign(Gtk.Align.START)
+        text.append(self._db_pill)
+        text.set_hexpand(True)
+        hero.append(text)
+        body.append(hero)
+
+        body.append(Gtk.Label(label='AVVIA UNA SCANSIONE', xalign=0, css_classes=['koda-section']))
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        quick = Gtk.Button(label='Scansione veloce')
+        quick.add_css_class('koda-primary')
+        quick.connect('clicked', lambda _b: self._start_scan(os.path.expanduser('~'), 'Scansione veloce'))
+        buttons.append(quick)
+        full = Gtk.Button(label='Scansione completa')
+        full.add_css_class('koda-ghost')
+        full.connect('clicked', lambda _b: self._start_scan(os.path.expanduser('~'), 'Scansione completa'))
+        buttons.append(full)
+        folder = Gtk.Button(label='Scegli cartella…')
+        folder.add_css_class('koda-ghost')
+        folder.connect('clicked', lambda _b: self._choose_folder())
+        buttons.append(folder)
+        self._cancel_btn = Gtk.Button(label='Annulla')
+        self._cancel_btn.add_css_class('koda-danger-btn')
+        self._cancel_btn.set_visible(False)
+        self._cancel_btn.connect('clicked', lambda _b: self._cancel_scan())
+        buttons.append(self._cancel_btn)
+        body.append(buttons)
+
+        self._progress_card = self._card()
+        self._progress_card.set_visible(False)
+        self._spinner = Gtk.Spinner()
+        self._spinner.set_size_request(26, 26)
+        self._progress_label = Gtk.Label(label='Analisi in corso…', xalign=0, wrap=True)
+        self._progress_label.add_css_class('koda-name')
+        self._progress_path = Gtk.Label(label='', xalign=0, wrap=True)
+        self._progress_path.add_css_class('koda-file')
+        spinner_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        spinner_row.append(self._spinner)
+        spinner_row.append(self._progress_label)
+        self._progress_card.append(spinner_row)
+        self._progress_card.append(self._progress_path)
+        body.append(self._progress_card)
+
+        body.append(Gtk.Label(label='RISULTATI', xalign=0, css_classes=['koda-section']))
+        self._results = self._card()
+        self._results_empty = Gtk.Label(
+            label='Nessuna scansione recente. Avvia una scansione per controllare il dispositivo.',
+            xalign=0, wrap=True, css_classes=['koda-detail'])
+        self._results.append(self._results_empty)
+        body.append(self._results)
+
+        note = Gtk.Label(
+            label='KodaGuard usa ClamAV in locale: firme e risultati restano sul dispositivo. '
+                  'I file sospetti possono essere spostati in quarantena.',
+            xalign=0, wrap=True)
+        note.add_css_class('koda-hint')
+        body.append(note)
+        self._update_hero()
+        return self._scrolled(body)
+
+    def _page_quarantine(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        head = Gtk.Label(label='File in quarantena', xalign=0)
+        head.add_css_class('koda-title')
+        body.append(head)
+        sub = Gtk.Label(label='I file sospetti vengono isolati qui e non possono essere eseguiti.',
+                        xalign=0, wrap=True)
+        sub.add_css_class('koda-sub')
+        body.append(sub)
+        self._q_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.append(self._q_list)
+        return self._scrolled(body)
+
+    def _page_settings(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        head = Gtk.Label(label='Impostazioni', xalign=0)
+        head.add_css_class('koda-title')
+        body.append(head)
+
+        body.append(Gtk.Label(label='DEFINIZIONI', xalign=0, css_classes=['koda-section']))
+        card = self._card()
+        self._defs_label = Gtk.Label(label='', xalign=0, wrap=True, css_classes=['koda-detail'])
+        card.append(self._defs_label)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.set_margin_top(6)
+        update = Gtk.Button(label='Aggiorna definizioni')
+        update.add_css_class('koda-primary')
+        update.connect('clicked', lambda _b: self._update_defs())
+        row.append(update)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        row.append(spacer)
+        install = Gtk.Button(label='Installa ClamAV')
+        install.add_css_class('koda-ghost')
+        install.connect('clicked', lambda _b: self._install_clamav())
+        row.append(install)
+        card.append(row)
+        body.append(card)
+
+        body.append(Gtk.Label(label='SCANSIONI AUTOMATICHE', xalign=0, css_classes=['koda-section']))
+        card = self._card()
+        schedule = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        name = Gtk.Label(label='Scansione settimanale', xalign=0, css_classes=['koda-name'])
+        labels.append(name)
+        detail = Gtk.Label(label='Analizza la cartella personale ogni settimana in background.',
+                           xalign=0, wrap=True, css_classes=['koda-detail'])
+        labels.append(detail)
+        labels.set_hexpand(True)
+        schedule.append(labels)
+        self._schedule = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self._schedule.set_active(self._schedule_enabled())
+        self._schedule.connect('notify::active', self._schedule_changed)
+        schedule.append(self._schedule)
+        card.append(schedule)
+        body.append(card)
+
+        body.append(Gtk.Label(label='INFORMAZIONI', xalign=0, css_classes=['koda-section']))
+        card = self._card()
+        for name, value in (
+            ('Motore', 'ClamAV' if shutil.which('clamscan') else 'non installato'),
+            ('Percorso', CLAMSCAN),
+            ('Quarantena', QUARANTINE),
+            ('Utente', full_name()),
+        ):
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.add_css_class('koda-row')
+            label = Gtk.Label(label=name, xalign=0, css_classes=['koda-name'])
+            label.set_size_request(140, -1)
+            row.append(label)
+            row.append(Gtk.Label(label=value, xalign=0, wrap=True, css_classes=['koda-detail']))
+            card.append(row)
+        body.append(card)
+        return self._scrolled(body)
+
+    def _card(self):
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.add_css_class('koda-card')
+        return card
+
+    # --------------------------------------------------------------- status
+    def _refresh_status(self):
+        self._update_hero()
+        db = definitions()
+        if shutil.which('clamscan') is None:
+            self._db_pill.set_text('ClamAV non installato')
+            self._db_pill.add_css_class('koda-pill-bad')
+        elif not db:
+            self._db_pill.set_text('Definizioni da scaricare')
+            self._db_pill.add_css_class('koda-pill-bad')
+        else:
+            self._db_pill.set_text('Definizioni attive · %s' % db[0])
+            self._db_pill.remove_css_class('koda-pill-bad')
+        if hasattr(self, '_defs_label'):
+            self._defs_label.set_text(
+                ('Database presenti: ' + ', '.join(db)) if db else
+                'Nessun database in /var/lib/clamav. Aggiorna le definizioni per attivare la protezione.')
+
+    def _update_hero(self):
+        report = load_report()
+        db = definitions()
+        if not shutil.which('clamscan'):
+            self._state.set_text('Protezione non disponibile')
+            self._detail.set_text('Installa ClamAV per attivare KodaGuard.')
+            self._shield.set_from_icon_name('security-low-symbolic')
+        elif not db:
+            self._state.set_text('Definizioni mancanti')
+            self._detail.set_text('Apri “Impostazioni” e aggiorna le definizioni di ClamAV.')
+            self._shield.set_from_icon_name('security-medium-symbolic')
+        else:
+            self._state.set_text('Protezione attiva')
+            when = report.get('last_scan')
+            if when:
+                self._detail.set_text('Ultima scansione: %s · %s file · %s minacce' % (
+                    when, report.get('files', 0), report.get('infected', 0)))
+            else:
+                self._detail.set_text('Nessuna minaccia rilevata. Esegui la prima scansione.')
+            self._shield.set_from_icon_name('security-high-symbolic')
+        self._show_results(report)
+
+    def _show_results(self, report):
+        while self._results.get_first_child():
+            self._results.remove(self._results.get_first_child())
+        detections = report.get('detections') or []
+        if not report.get('last_scan'):
+            self._results.append(self._results_empty)
+            return
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title = Gtk.Label(label='%s · %s file analizzati' % (
+            report.get('last_scan', ''), report.get('files', 0)), xalign=0)
+        title.add_css_class('koda-name')
+        title.set_hexpand(True)
+        head.append(title)
+        infected = int(report.get('infected', 0) or 0)
+        badge = Gtk.Label(label=('Nessuna minaccia' if infected == 0 else '%d minacce' % infected))
+        badge.add_css_class('koda-ok' if infected == 0 else 'koda-danger')
+        head.append(badge)
+        self._results.append(head)
+        for item in detections:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            row.add_css_class('koda-row')
+            info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            path = Gtk.Label(label=item.get('path', ''), xalign=0, wrap=True)
+            path.add_css_class('koda-file')
+            info.append(path)
+            sig = Gtk.Label(label=item.get('signature', ''), xalign=0)
+            sig.add_css_class('koda-detail')
+            info.append(sig)
+            info.set_hexpand(True)
+            row.append(info)
+            button = Gtk.Button(label='Quarantena')
+            button.add_css_class('koda-danger-btn')
+            button.connect('clicked', lambda _b, it=item: self._quarantine(it))
+            row.append(button)
+            self._results.append(row)
+
+    # ----------------------------------------------------------------- scan
+    def _choose_folder(self):
+        dialog = Gtk.FileDialog()
+        dialog.set_title('Scegli la cartella da analizzare')
+        dialog.select_folder(self, None, self._folder_selected)
+
+    def _folder_selected(self, dialog, result):
+        try:
+            folder = dialog.select_folder_finish(result)
+        except Exception:
+            return
+        path = folder.get_path()
+        if path:
+            self._start_scan(path, os.path.basename(path) or path)
+
+    def _start_scan(self, target, label):
+        if self._scanning:
+            return
+        if shutil.which('clamscan') is None:
+            self._toast('ClamAV non è installato. Usa “Installa ClamAV”.')
+            return
+        self._scanning = True
+        self._cancel = False
+        self._found = 0
+        self._detections = []
+        self._started = time.time()
+        self._progress_card.set_visible(True)
+        self._spinner.start()
+        self._progress_label.set_text(label + ' in corso…')
+        self._progress_path.set_text(target)
+        self._cancel_btn.set_visible(True)
+        self._update_elapsed()
+
+        def worker():
+            argv = [CLAMSCAN, '-r', '--exclude-dir=^\\.cache$',
+                    '--exclude-dir=^/proc', '--exclude-dir=^/sys', '--exclude-dir=^/dev',
+                    '--cross-fs=no', target]
+            files = 0
+            infected = 0
+            try:
+                self._proc = subprocess.Popen(
+                    argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, bufsize=1)
+                for line in self._proc.stdout:
+                    line = line.rstrip('\n')
+                    if line.endswith(' FOUND'):
+                        marker = line.rfind(':')
+                        path = line[:marker]
+                        signature = line[marker + 1:].replace(' FOUND', '').strip()
+                        infected += 1
+                        GLib.idle_add(self._on_detection, path, signature)
+                    match = re_scanned(line)
+                    if match is not None:
+                        files = match
+                self._proc.wait()
+            except Exception as exc:
+                GLib.idle_add(self._scan_failed, str(exc))
+                return
+            GLib.idle_add(self._scan_finished, files, infected, target, label)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _update_elapsed(self):
+        if not self._scanning:
+            return False
+        elapsed = int(time.time() - self._started)
+        self._progress_label.set_text('Analisi in corso… %d:%02d' % (elapsed // 60, elapsed % 60))
+        self._elapsed_id = GLib.timeout_add_seconds(1, self._update_elapsed)
+        return False
+
+    def _on_detection(self, path, signature):
+        self._found += 1
+        self._detections.append({'path': path, 'signature': signature})
+        self._progress_path.set_text('%s — %s' % (path, signature))
+        self._toast('Rilevato: %s' % os.path.basename(path))
+
+    def _cancel_scan(self):
+        self._cancel = True
+        if self._proc is not None:
+            try:
+                self._proc.terminate()
+            except Exception:
+                pass
+        self._toast('Scansione annullata')
+
+    def _scan_failed(self, message):
+        self._scanning = False
+        self._spinner.stop()
+        self._progress_card.set_visible(False)
+        self._cancel_btn.set_visible(False)
+        self._toast('Scansione non riuscita: %s' % message)
+
+    def _scan_finished(self, files, infected, target, label):
+        self._scanning = False
+        self._spinner.stop()
+        self._progress_card.set_visible(False)
+        self._cancel_btn.set_visible(False)
+        if self._elapsed_id:
+            GLib.source_remove(self._elapsed_id)
+            self._elapsed_id = 0
+        report = {
+            'last_scan': time.strftime('%d/%m/%Y %H:%M'),
+            'target': target,
+            'files': files or 0,
+            'infected': infected,
+            'detections': self._detections,
+            'mode': label,
+        }
+        try:
+            os.makedirs(STATE_DIR, exist_ok=True)
+            with open(REPORT, 'w', encoding='utf-8') as fh:
+                json.dump(report, fh, indent=2)
+        except Exception:
+            pass
+        self._update_hero()
+        self._refresh_status()
+        if infected:
+            self._toast('Scansione completata: %d minacce trovate' % infected)
+        else:
+            self._toast('Scansione completata: nessuna minaccia')
+        spawn(['notify-send', '-i', LOGO, 'KodaGuard',
+               'Scansione completata · %s file · %s minacce' % (files or 0, infected)])
+
+    # ------------------------------------------------------------ quarantine
+    def _quarantine(self, item):
+        path = item.get('path')
+        if not path or not os.path.isfile(path):
+            self._toast('File non più presente')
+            return
+        try:
+            os.makedirs(QUARANTINE, exist_ok=True)
+            name = os.path.basename(path)
+            destination = os.path.join(QUARANTINE, name)
+            counter = 1
+            while os.path.exists(destination):
+                destination = os.path.join(QUARANTINE, '%s.%d' % (name, counter))
+                counter += 1
+            try:
+                shutil.move(path, destination)
+            except Exception:
+                result = run(['sudo', '-n', 'mv', path, destination], timeout=15)
+                if result is None or result.returncode != 0:
+                    raise RuntimeError('permessi insufficienti')
+            items = load_manifest()
+            items.append({
+                'file': destination,
+                'original': path,
+                'signature': item.get('signature', ''),
+                'time': time.strftime('%d/%m/%Y %H:%M'),
+            })
+            save_manifest(items)
+            self._toast('File spostato in quarantena')
+            self._refresh_quarantine()
+        except Exception as exc:
+            self._toast('Quarantena non riuscita: %s' % exc)
+
+    def _refresh_quarantine(self):
+        while self._q_list.get_first_child():
+            self._q_list.remove(self._q_list.get_first_child())
+        items = load_manifest()
+        if not items:
+            empty = Gtk.Label(label='La quarantena è vuota.', xalign=0,
+                              css_classes=['koda-detail'])
+            self._q_list.append(empty)
+            return
+        for item in items:
+            card = self._card()
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            row.append(icon('security-high-symbolic', 20))
+            info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            name = Gtk.Label(label=os.path.basename(item.get('file', '')), xalign=0)
+            name.add_css_class('koda-file')
+            info.append(name)
+            detail = Gtk.Label(label='%s · %s' % (item.get('signature', ''), item.get('time', '')),
+                               xalign=0, wrap=True)
+            detail.add_css_class('koda-detail')
+            info.append(detail)
+            info.set_hexpand(True)
+            row.append(info)
+            restore = Gtk.Button(label='Ripristina')
+            restore.add_css_class('koda-ghost')
+            restore.connect('clicked', lambda _b, it=item: self._restore(it))
+            row.append(restore)
+            delete = Gtk.Button(label='Elimina')
+            delete.add_css_class('koda-danger-btn')
+            delete.connect('clicked', lambda _b, it=item: self._delete(it))
+            row.append(delete)
+            card.append(row)
+            self._q_list.append(card)
+
+    def _restore(self, item):
+        source = item.get('file', '')
+        original = item.get('original', '')
+        if not source or not os.path.isfile(source):
+            self._toast('File di quarantena non trovato')
+            return
+        try:
+            os.makedirs(os.path.dirname(original), exist_ok=True)
+            shutil.move(source, original)
+        except Exception:
+            result = run(['sudo', '-n', 'mv', source, original], timeout=15)
+            if result is None or result.returncode != 0:
+                self._toast('Ripristino non riuscito')
+                return
+        save_manifest([x for x in load_manifest() if x.get('file') != source])
+        self._refresh_quarantine()
+        self._toast('File ripristinato')
+
+    def _delete(self, item):
+        source = item.get('file', '')
+        try:
+            if os.path.isfile(source):
+                os.remove(source)
+        except Exception:
+            run(['sudo', '-n', 'rm', '-f', source], timeout=15)
+        save_manifest([x for x in load_manifest() if x.get('file') != source])
+        self._refresh_quarantine()
+        self._toast('File eliminato')
+
+    # --------------------------------------------------------------- extra
+    def _update_defs(self):
+        if shutil.which('freshclam') is None:
+            self._toast('freshclam non disponibile: installa ClamAV')
+            return
+        self._toast('Aggiornamento definizioni avviato')
+        spawn('gnome-terminal --title "KodaGuard — definizioni" -- sudo freshclam')
+
+    def _install_clamav(self):
+        self._toast('Installazione di ClamAV avviata')
+        spawn('gnome-terminal --title "KodaGuard — ClamAV" -- '
+              'bash -c "sudo apt update && sudo apt install -y clamav clamav-daemon && '
+              'sudo systemctl stop clamav-freshclam 2>/dev/null; sudo freshclam; exec bash"')
+
+    def _schedule_enabled(self):
+        result = run(['systemctl', '--user', 'is-enabled', 'kodaos-antivirus.timer'], timeout=8)
+        return bool(result is not None and 'enabled' in (result.stdout or ''))
+
+    def _schedule_changed(self, switch, _pspec):
+        enabled = switch.get_active()
+        unit_dir = os.path.expanduser('~/.config/systemd/user')
+        try:
+            os.makedirs(unit_dir, exist_ok=True)
+            with open(os.path.join(unit_dir, 'kodaos-antivirus.service'), 'w', encoding='utf-8') as fh:
+                fh.write('[Unit]\nDescription=KodaGuard scansione settimanale\n\n'
+                         '[Service]\nType=oneshot\n'
+                         'ExecStart=/usr/bin/clamscan -r --quiet --log=%h/.local/share/kodaos/antivirus-weekly.log %h\n')
+            with open(os.path.join(unit_dir, 'kodaos-antivirus.timer'), 'w', encoding='utf-8') as fh:
+                fh.write('[Unit]\nDescription=KodaGuard scansione settimanale\n\n'
+                         '[Timer]\nOnCalendar=weekly\nPersistent=true\n\n'
+                         '[Install]\nWantedBy=timers.target\n')
+        except Exception:
+            self._toast('Impossibile creare la pianificazione')
+            return
+        action = 'enable' if enabled else 'disable'
+        run(['systemctl', '--user', 'daemon-reload'], timeout=10)
+        run(['systemctl', '--user', action, '--now', 'kodaos-antivirus.timer'], timeout=15)
+        self._toast('Scansione settimanale ' + ('attivata' if enabled else 'disattivata'))
+
+    def _toast(self, text):
+        item = Adw.Toast.new(text)
+        item.set_timeout(3)
+        self.toast.add_toast(item)
+
+
+def re_scanned(line):
+    import re
+    match = re.search(r'Scanned files:\s*(\d+)', line)
+    return int(match.group(1)) if match else None
+
+
+class GuardApp(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.window = None
+        self.connect('activate', self.on_activate)
+
+    def on_activate(self, _app):
+        if self.window is None:
+            self.window = GuardWindow(self)
+        self.window.present()
+
+
+if __name__ == '__main__':
+    GuardApp().run([])

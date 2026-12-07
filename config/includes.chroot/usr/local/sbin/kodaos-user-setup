@@ -1,0 +1,3 @@
+#!/bin/sh
+# Servizio di avvio: attende che live-config abbia creato l'utente e lo prepara.
+exec /usr/local/sbin/kodaos-live-user koda

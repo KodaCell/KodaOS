@@ -1,0 +1,9 @@
+{
+  "uuid": "koda-lock@kodacell.com",
+  "name": "KodaOS Lock",
+  "description": "Schermata di blocco KodaOS con orologio, batteria, cambio utente e widget personalizzabili.",
+  "shell-version": ["48"],
+  "session-modes": ["user", "unlock-dialog"],
+  "settings-schema": "org.gnome.shell.extensions.koda-widgets",
+  "version": 2
+}

@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+# KodaOS 1.0 — avatar e nome KodaCell negli account di sistema (KodaCell · Lorenzo Valente)
+import os
+import pwd
+
+LOGO = '/usr/share/pixmaps/kodaos-logo.png'
+ICON_DIR = '/var/lib/AccountsService/icons'
+USERS_DIR = '/var/lib/AccountsService/users'
+SKIP_SHELLS = ('/usr/sbin/nologin', '/bin/false', '/sbin/nologin')
+
+
+def read_keys(path):
+    keys = {}
+    try:
+        with open(path, encoding='utf-8') as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith('#') or line.startswith('['):
+                    continue
+                if '=' in line:
+                    name, value = line.split('=', 1)
+                    keys[name.strip()] = value.strip()
+    except OSError:
+        pass
+    return keys
+
+
+def brand(user):
+    try:
+        entry = pwd.getpwnam(user)
+    except KeyError:
+        return
+    if entry.pw_uid < 1000 or entry.pw_uid >= 65534:
+        return
+    if entry.pw_shell in SKIP_SHELLS or not os.path.isdir(entry.pw_dir):
+        return
+    os.makedirs(ICON_DIR, mode=0o755, exist_ok=True)
+    os.makedirs(USERS_DIR, mode=0o700, exist_ok=True)
+
+    icon = os.path.join(ICON_DIR, user)
+    with open(LOGO, 'rb') as src, open(icon, 'wb') as dst:
+        dst.write(src.read())
+    os.chmod(icon, 0o644)
+
+    target = os.path.join(USERS_DIR, user)
+    keys = read_keys(target)
+    real_name = (entry.pw_gecos or '').split(',')[0].strip()
+    keys['RealName'] = real_name or user
+    keys['Icon'] = icon
+    with open(target, 'w', encoding='utf-8') as fh:
+        fh.write('[User]\n')
+        for name, value in keys.items():
+            fh.write('%s=%s\n' % (name, value))
+    os.chmod(target, 0o600)
+
+
+if os.path.isfile(LOGO):
+    for account in pwd.getpwall():
+        brand(account.pw_name)

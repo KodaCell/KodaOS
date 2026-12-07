@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.koda-widgets" path="/org/gnome/shell/extensions/koda-widgets/">
+    <key name="show-on-desktop" type="b">
+      <default>true</default>
+      <summary>Mostra i widget sul desktop</summary>
+    </key>
+    <key name="enabled" type="as">
+      <default>['clock', 'calendar', 'system', 'quick']</default>
+      <summary>Widget desktop attivi</summary>
+    </key>
+    <key name="corner" type="s">
+      <default>'bottom-right'</default>
+      <summary>Angolo dei widget</summary>
+      <choices>
+        <choice value="top-left"/>
+        <choice value="top-right"/>
+        <choice value="bottom-left"/>
+        <choice value="bottom-right"/>
+      </choices>
+    </key>
+    <key name="positions" type="as">
+      <default>[]</default>
+      <summary>Posizioni personalizzate dei widget ("id x y")</summary>
+    </key>
+    <key name="pinned" type="as">
+      <default>[]</default>
+      <summary>Widget fissati: non si spostano con il trascinamento</summary>
+    </key>
+    <key name="pin-all" type="b">
+      <default>false</default>
+      <summary>Fissa tutti i widget del desktop</summary>
+    </key>
+    <key name="dock-layout" type="s">
+      <default>'dock-bottom'</default>
+      <summary>Disposizione di barra e dock</summary>
+      <choices>
+        <choice value="dock-bottom"/>
+        <choice value="dock-left"/>
+        <choice value="dock-right"/>
+        <choice value="dock-compact"/>
+        <choice value="dock-autohide"/>
+      </choices>
+    </key>
+    <key name="animation-profile" type="s">
+      <default>'koda'</default>
+      <summary>Profilo animazioni della shell</summary>
+      <choices>
+        <choice value="koda"/>
+        <choice value="fedora"/>
+        <choice value="fast"/>
+        <choice value="off"/>
+      </choices>
+    </key>
+    <key name="lock-clock" type="b">
+      <default>true</default>
+      <summary>Orologio nella schermata di blocco</summary>
+    </key>
+    <key name="lock-battery" type="b">
+      <default>true</default>
+      <summary>Batteria nella schermata di blocco</summary>
+    </key>
+    <key name="lock-users" type="b">
+      <default>true</default>
+      <summary>Cambio utente nella schermata di blocco</summary>
+    </key>
+    <key name="lock-widgets" type="as">
+      <default>['worldclock', 'quote']</default>
+      <summary>Widget mostrati nella schermata di blocco</summary>
+    </key>
+    <key name="lock-clock-font" type="s">
+      <default>'Inter'</default>
+      <summary>Font dell'orologio di blocco</summary>
+    </key>
+    <key name="lock-clock-size" type="i">
+      <default>34</default>
+      <summary>Dimensione dell'orologio di blocco</summary>
+      <range min="20" max="72"/>
+    </key>
+    <key name="lock-clock-weight" type="i">
+      <default>800</default>
+      <summary>Spessore dell'orologio di blocco</summary>
+      <range min="300" max="900"/>
+    </key>
+    <key name="desktop-wallpaper" type="s">
+      <default>'auto'</default>
+      <summary>Sfondo del desktop: auto, dark, light oppure custom:/percorso/immagine</summary>
+    </key>
+    <key name="lock-wallpaper" type="s">
+      <default>'brand'</default>
+      <summary>Sfondo della schermata di blocco (auto, brand, dark, light oppure custom:/percorso/immagine)</summary>
+    </key>
+  </schema>
+</schemalist>

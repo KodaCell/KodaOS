@@ -1,0 +1,1102 @@
+#!/usr/bin/python3
+# KodaOS 1.0 — Griglia applicazioni (Launchpad) · KodaCell · Lorenzo Valente
+"""Griglia applicazioni a schermo intero, in stile macOS Launchpad."""
+
+import itertools
+import os
+import shutil
+import subprocess
+
+import gi
+
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
+gi.require_version('Adw', '1')
+gi.require_version('GdkPixbuf', '2.0')
+gi.require_version('Pango', '1.0')
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+
+APP_ID = 'com.kodacell.AppGrid'
+LOGO = '/usr/share/pixmaps/kodaos-logo.png'
+SHELL_SCHEMA = 'org.gnome.shell'
+IFACE_SCHEMA = 'org.gnome.desktop.interface'
+
+CSS = b"""
+window.koda-appgrid { background-color: #070a12; }
+.koda-appgrid * { font-family: Inter; }
+
+.koda-bg { background-image: linear-gradient(150deg, #05070f 0%, #0a1124 46%, #1a2650 100%); }
+.light .koda-bg { background-image: linear-gradient(150deg, #f4f7ff 0%, #e3eafd 46%, #cfdaf7 100%); }
+
+.koda-veil { background-color: rgba(0, 0, 0, 0.0); }
+.dark .koda-veil { background-color: rgba(5, 8, 16, 0.12); }
+.light .koda-veil { background-color: rgba(255, 255, 255, 0.10); }
+
+.koda-topbar { padding: 18px 28px 10px 28px; }
+.koda-logo-chip { padding: 5px; border-radius: 13px; }
+.light .koda-logo-chip {
+    background-color: rgba(13, 19, 33, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 6px 18px rgba(20, 30, 60, 0.20);
+}
+.dark .koda-logo-chip {
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.koda-brand-name { font-size: 20px; font-weight: 800; letter-spacing: .2px; color: #f5f8ff; }
+.light .koda-brand-name { color: #131a2c; }
+.koda-chip {
+    font-size: 10.5px; font-weight: 700; color: rgba(228, 236, 255, 0.72);
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px; padding: 3px 10px; margin-left: 2px;
+}
+.light .koda-chip {
+    color: rgba(28, 40, 70, 0.66);
+    background-color: rgba(255, 255, 255, 0.66);
+    border-color: rgba(20, 35, 70, 0.10);
+}
+
+entry.koda-search {
+    min-height: 44px; padding: 4px 18px; border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    color: #eef3ff;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.24);
+}
+entry.koda-search:hover { background-color: rgba(255, 255, 255, 0.11); }
+entry.koda-search:focus-within, entry.koda-search:focus {
+    background-color: rgba(255, 255, 255, 0.12);
+    border-color: rgba(74, 134, 255, 0.85);
+    box-shadow: 0 0 0 3px rgba(74, 134, 255, 0.20), 0 14px 34px rgba(0, 0, 0, 0.24);
+}
+entry.koda-search text { color: #eef3ff; }
+entry.koda-search image { color: rgba(230, 238, 255, 0.72); }
+.light entry.koda-search {
+    background-color: rgba(255, 255, 255, 0.74);
+    border-color: rgba(20, 35, 70, 0.10);
+    color: #1a2233;
+    box-shadow: 0 14px 34px rgba(30, 45, 80, 0.14);
+}
+.light entry.koda-search:hover { background-color: rgba(255, 255, 255, 0.86); }
+.light entry.koda-search:focus-within, .light entry.koda-search:focus {
+    border-color: rgba(74, 134, 255, 0.85);
+}
+.light entry.koda-search text { color: #1a2233; }
+.light entry.koda-search image { color: rgba(35, 48, 78, 0.60); }
+
+button.koda-close {
+    min-width: 38px; min-height: 38px; padding: 0; border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.09);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    color: #eef3ff;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+}
+button.koda-close:hover { background-color: rgba(255, 255, 255, 0.17); }
+button.koda-close:active { background-color: rgba(74, 134, 255, 0.60); }
+.light button.koda-close {
+    background-color: rgba(255, 255, 255, 0.74);
+    border-color: rgba(20, 35, 70, 0.10);
+    color: #1a2233;
+    box-shadow: 0 10px 26px rgba(30, 45, 80, 0.12);
+}
+.light button.koda-close:hover { background-color: rgba(255, 255, 255, 0.92); }
+
+.koda-body { padding: 6px 26px 34px 26px; }
+.koda-section {
+    font-size: 13px; font-weight: 800; letter-spacing: .2px;
+    color: rgba(232, 238, 255, 0.78);
+    margin: 16px 4px 8px 4px;
+}
+.light .koda-section { color: rgba(28, 38, 62, 0.72); }
+
+.koda-favscroll { min-height: 148px; }
+.koda-scroll, .koda-favscroll { background-color: transparent; }
+.koda-scroll scrollbar, .koda-favscroll scrollbar { background: transparent; border: none; }
+.koda-scroll scrollbar slider, .koda-favscroll scrollbar slider {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-radius: 999px; min-width: 6px; min-height: 6px;
+}
+.light .koda-scroll scrollbar slider, .light .koda-favscroll scrollbar slider {
+    background-color: rgba(30, 45, 80, 0.18);
+}
+
+.koda-tile { border-radius: 24px; padding: 14px 6px 12px 6px; }
+.koda-icon { min-height: 96px; }
+.koda-name {
+    font-size: 12.5px; font-weight: 600;
+    color: rgba(240, 245, 255, 0.92);
+}
+.light .koda-name { color: #1c2333; }
+
+.koda-empty-icon { color: rgba(226, 232, 255, 0.42); }
+.koda-empty-title { font-size: 18px; font-weight: 800; color: rgba(238, 243, 255, 0.86); }
+.koda-empty-hint { font-size: 13px; color: rgba(226, 232, 255, 0.52); }
+.light .koda-empty-icon { color: rgba(35, 48, 78, 0.36); }
+.light .koda-empty-title { color: rgba(24, 32, 50, 0.86); }
+.light .koda-empty-hint { color: rgba(35, 48, 78, 0.55); }
+
+popover.koda-menu-pop { background-color: transparent; background-image: none; border: none; box-shadow: none; padding: 0; }
+popover.koda-menu-pop > contents {
+    border-radius: 20px; padding: 7px;
+    background-color: rgba(20, 25, 40, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.50);
+}
+popover.koda-menu-pop.light > contents {
+    background-color: rgba(255, 255, 255, 0.96);
+    border-color: rgba(15, 23, 42, 0.08);
+    box-shadow: 0 24px 60px rgba(20, 30, 60, 0.22);
+}
+.koda-menu { padding: 0; background: transparent; }
+.koda-menu button {
+    background: transparent; background-color: transparent;
+    border: none; border-radius: 13px; padding: 9px 12px;
+    min-height: 0; box-shadow: none;
+    color: rgba(235, 241, 255, 0.90);
+}
+.koda-menu button:hover { background-color: rgba(74, 134, 255, 0.22); }
+.koda-menu button:active { background-color: rgba(74, 134, 255, 0.34); }
+.light .koda-menu button { color: #1b2233; }
+.light .koda-menu button:hover { background-color: rgba(74, 134, 255, 0.14); }
+.koda-menu button label { font-size: 13px; font-weight: 600; }
+.koda-menu, .koda-menu * { font-family: Inter; }
+
+.koda-appgrid toast {
+    background-color: rgba(20, 25, 40, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    color: #f2f5ff;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.40);
+}
+.light toast {
+    background-color: rgba(255, 255, 255, 0.94);
+    border-color: rgba(15, 23, 42, 0.08);
+    color: #1b2233;
+    box-shadow: 0 18px 46px rgba(20, 30, 60, 0.20);
+}
+"""
+
+_css_loaded = False
+_tile_seq = itertools.count(1)
+
+
+# --------------------------------------------------------------------------
+# utilità
+# --------------------------------------------------------------------------
+
+def install_css():
+    global _css_loaded
+    if _css_loaded:
+        return
+    display = Gdk.Display.get_default()
+    if display is None:
+        return
+    try:
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        _css_loaded = True
+    except Exception:
+        pass
+
+
+def settings_for(schema):
+    """Gio.Settings tollerante: None se lo schema non esiste."""
+    try:
+        source = Gio.SettingsSchemaSource.get_default()
+        if source is None or source.lookup(schema, True) is None:
+            return None
+        return Gio.Settings.new(schema)
+    except Exception:
+        return None
+
+
+def logo_image(size=30):
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(LOGO, size, size, True)
+        img = Gtk.Image.new_from_paintable(Gdk.Texture.new_for_pixbuf(pb))
+        img.set_size_request(size, size)
+        img.set_halign(Gtk.Align.CENTER)
+        img.set_valign(Gtk.Align.CENTER)
+        return img
+    except Exception:
+        return None
+
+
+def desktop_dir():
+    """Cartella Desktop dell'utente, creata se serve."""
+    path = ''
+    exe = shutil.which('xdg-user-dir')
+    if exe:
+        try:
+            out = subprocess.run(
+                [exe, 'DESKTOP'], capture_output=True, text=True, timeout=3)
+            path = (out.stdout or '').strip()
+        except Exception:
+            path = ''
+    home = os.path.expanduser('~')
+    if not path or path == home:
+        path = os.path.join(home, 'Desktop')
+    return path
+
+
+def mark_trusted(path):
+    """Segna il lanciatore come attendibile per Desktop Icons NG."""
+    try:
+        target = Gio.File.new_for_path(path)
+        info = Gio.FileInfo()
+        info.set_attribute_boolean('metadata::trusted', True)
+        target.set_attributes_from_info(
+            info, Gio.FileQueryInfoFlags.NONE, None)
+    except Exception:
+        pass
+
+
+def app_icon(info):
+    try:
+        icon = info.get_icon()
+    except Exception:
+        icon = None
+    if icon is None:
+        try:
+            icon = Gio.ThemedIcon.new('application-x-executable')
+        except Exception:
+            return None
+    return icon
+
+
+def sort_key(info):
+    try:
+        return (info.get_display_name() or info.get_name() or '').casefold()
+    except Exception:
+        return ''
+
+
+# --------------------------------------------------------------------------
+# tessera applicazione
+# --------------------------------------------------------------------------
+
+class TileLabel(Gtk.Label):
+    """Etichetta con larghezza naturale limitata: il nome va a capo."""
+
+    MAX_WIDTH = 132
+
+    def do_measure(self, orientation, for_size):
+        minimum, natural, min_base, nat_base = Gtk.Label.do_measure(
+            self, orientation, for_size)
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            natural = min(natural, self.MAX_WIDTH)
+            minimum = min(minimum, natural)
+            return minimum, natural, -1, -1
+        return minimum, natural, min_base, nat_base
+
+
+class AppTile(Gtk.Box):
+    """Tile con icona grande, nome e menu contestuale custom."""
+
+    COMPACT_WIDTH = 140
+
+    def __init__(self, info, window, compact=False):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        self.info = info
+        self.win = window
+        self.compact = compact
+        self.dark = window.dark
+        self._hover = 0.0
+        self._target = 0.0
+        self._start = 0.0
+        self._t0 = 0
+        self._tick_id = 0
+
+        self.add_css_class('koda-tile')
+        self.set_halign(Gtk.Align.FILL)
+        self.set_valign(Gtk.Align.START)
+        self.set_size_request(116 if not compact else 108, -1)
+
+        # provider dedicato: animazione hover su background/bordo/ombra
+        self._selector = 'koda-tile-%d' % next(_tile_seq)
+        self.add_css_class(self._selector)
+        self._provider = Gtk.CssProvider()
+        display = Gdk.Display.get_default()
+        if display is not None:
+            try:
+                Gtk.StyleContext.add_provider_for_display(
+                    display, self._provider,
+                    Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            except Exception:
+                pass
+        self.connect('destroy', self._on_destroy)
+        self._apply_hover()
+
+        name = self._name()
+
+        icon_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        icon_box.add_css_class('koda-icon')
+        icon_box.set_halign(Gtk.Align.FILL)
+        icon_box.set_valign(Gtk.Align.CENTER)
+        icon = self._icon_widget(84 if not compact else 76)
+        if icon is not None:
+            icon_box.append(icon)
+        self.append(icon_box)
+
+        label = TileLabel(label=name)
+        label.add_css_class('koda-name')
+        label.set_justify(Gtk.Justification.CENTER)
+        label.set_wrap(True)
+        label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        label.set_lines(2)
+        label.set_ellipsize(Pango.EllipsizeMode.END)
+        label.set_max_width_chars(15)
+        label.set_halign(Gtk.Align.CENTER)
+        self.append(label)
+
+        motion = Gtk.EventControllerMotion()
+        motion.connect('enter', lambda *_: self._animate(1.0))
+        motion.connect('leave', lambda *_: self._animate(0.0))
+        self.add_controller(motion)
+
+        left = Gtk.GestureClick()
+        left.set_button(1)
+        left.connect('released', self._on_left_click)
+        self.add_controller(left)
+
+        right = Gtk.GestureClick()
+        right.set_button(3)
+        right.connect('pressed', self._on_right_click)
+        self.add_controller(right)
+
+    # -- dati ---------------------------------------------------------------
+    def do_measure(self, orientation, for_size):
+        minimum, natural, min_base, nat_base = Gtk.Box.do_measure(
+            self, orientation, for_size)
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            natural = min(natural, self.COMPACT_WIDTH)
+            minimum = min(minimum, natural)
+            if self.compact:
+                minimum = self.COMPACT_WIDTH
+                natural = self.COMPACT_WIDTH
+            return minimum, natural, -1, -1
+        return minimum, natural, min_base, nat_base
+
+    def _name(self):
+        for getter in ('get_display_name', 'get_name'):
+            try:
+                value = getattr(self.info, getter)()
+            except Exception:
+                value = None
+            if value:
+                return value
+        return 'Applicazione'
+
+    def _icon_widget(self, size):
+        icon = app_icon(self.info)
+        img = None
+        if icon is not None:
+            try:
+                img = Gtk.Image.new_from_gicon(icon)
+            except Exception:
+                try:
+                    img = Gtk.Image()
+                    img.set_from_gicon(icon)
+                except Exception:
+                    img = None
+        if img is None:
+            try:
+                img = Gtk.Image.new_from_icon_name('application-x-executable')
+            except Exception:
+                return None
+        try:
+            img.set_pixel_size(size)
+        except Exception:
+            pass
+        img.set_halign(Gtk.Align.CENTER)
+        img.set_valign(Gtk.Align.CENTER)
+        return img
+
+    # -- hover animato ------------------------------------------------------
+    def _apply_hover(self):
+        t = max(0.0, min(1.0, self._hover))
+        dx = 4 + int(9 * t)
+        dy = 12 + int(26 * t)
+        if self.dark:
+            bg = 0.030 + 0.075 * t
+            border = 0.045 + 0.110 * t
+            shadow = 0.34 * t
+            css = ('.%s { background-color: rgba(255, 255, 255, %.3f);'
+                   ' border: 1px solid rgba(255, 255, 255, %.3f);'
+                   ' box-shadow: 0 %dpx %dpx rgba(0, 0, 0, %.3f); }'
+                   % (self._selector, bg, border, dx, dy, shadow))
+        else:
+            bg = 0.10 + 0.45 * t
+            border = 0.16 + 0.44 * t
+            shadow = 0.08 + 0.10 * t
+            css = ('.%s { background-color: rgba(255, 255, 255, %.3f);'
+                   ' border: 1px solid rgba(255, 255, 255, %.3f);'
+                   ' box-shadow: 0 %dpx %dpx rgba(20, 32, 60, %.3f); }'
+                   % (self._selector, bg, border, dx, dy, shadow))
+        try:
+            self._provider.load_from_data(css.encode('utf-8'))
+        except Exception:
+            pass
+
+    def _animate(self, target):
+        self._target = target
+        if self._tick_id:
+            return
+        self._t0 = GLib.get_monotonic_time()
+        self._start = self._hover
+        self._tick_id = GLib.timeout_add(16, self._tick)
+
+    def _tick(self):
+        if not self.get_mapped():
+            self._tick_id = 0
+            return False
+        elapsed = (GLib.get_monotonic_time() - self._t0) / 1000.0
+        progress = min(1.0, elapsed / 160.0)
+        eased = 1.0 - (1.0 - progress) ** 3
+        self._hover = self._start + (self._target - self._start) * eased
+        self._apply_hover()
+        if progress >= 1.0:
+            self._tick_id = 0
+            return False
+        return True
+
+    # -- eventi -------------------------------------------------------------
+    def _on_left_click(self, gesture, n_press, x, y):
+        if self.win is None:
+            return
+        self.win.launch(self.info)
+
+    def _on_right_click(self, gesture, n_press, x, y):
+        if self.win is not None:
+            self.win.show_menu(self, x, y)
+
+    def _on_destroy(self, *_args):
+        display = Gdk.Display.get_default()
+        if display is None:
+            return
+        try:
+            Gtk.StyleContext.remove_provider_for_display(display, self._provider)
+        except Exception:
+            pass
+
+
+# --------------------------------------------------------------------------
+# finestra
+# --------------------------------------------------------------------------
+
+class AppGridWindow(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='Tutte le app')
+        install_css()
+
+        self.iface = settings_for(IFACE_SCHEMA)
+        self.shell = settings_for(SHELL_SCHEMA)
+        self.dark = self._detect_dark()
+        self._popover = None
+        self.matches = []
+        self.rows = []
+        self.apps = []
+        self.has_favorites = False
+
+        self.set_decorated(False)
+        self.set_default_size(1360, 860)
+        self.add_css_class('koda-appgrid')
+
+        self._build()
+        self._load_apps()
+        self._rebuild_favorites()
+        self.apply_theme()
+        self.apply_filter()
+
+        if self.iface is not None:
+            try:
+                self.iface.connect('changed::color-scheme',
+                                   lambda *_: self.apply_theme())
+            except Exception:
+                pass
+        if self.shell is not None:
+            try:
+                self.shell.connect('changed::favorite-apps',
+                                   lambda *_: self._rebuild_favorites())
+            except Exception:
+                pass
+
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect('key-pressed', self._on_key)
+        self.add_controller(keys)
+
+        self.connect('close-request', self._on_close_request)
+        self.fullscreen()
+        GLib.idle_add(self._focus_search)
+
+    # -- impostazioni -------------------------------------------------------
+    def _detect_dark(self):
+        scheme = ''
+        if self.iface is not None:
+            try:
+                scheme = self.iface.get_string('color-scheme')
+            except Exception:
+                scheme = ''
+        if scheme == 'prefer-dark':
+            return True
+        if scheme == 'prefer-light':
+            return False
+        try:
+            return Adw.StyleManager.get_default().get_dark()
+        except Exception:
+            return True
+
+    # -- costruzione interfaccia -------------------------------------------
+    def _build(self):
+        self.toasts = Adw.ToastOverlay()
+        self.set_content(self.toasts)
+
+        self.stage = Gtk.Overlay()
+        self.toasts.set_child(self.stage)
+
+        backdrop = Gtk.Box()
+        backdrop.add_css_class('koda-bg')
+        backdrop.set_hexpand(True)
+        backdrop.set_vexpand(True)
+        self.stage.set_child(backdrop)
+
+        self.veil = Gtk.Box()
+        self.veil.add_css_class('koda-veil')
+        self.veil.set_hexpand(True)
+        self.veil.set_vexpand(True)
+        self.veil.set_can_target(False)
+        self.stage.add_overlay(self.veil)
+
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.content.set_hexpand(True)
+        self.content.set_vexpand(True)
+        self.stage.add_overlay(self.content)
+
+        self.content.append(self._build_topbar())
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        scroller.set_hexpand(True)
+        scroller.add_css_class('koda-scroll')
+        self.scroller = scroller
+        self.content.append(scroller)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        body.add_css_class('koda-body')
+        body.set_hexpand(True)
+        body.set_valign(Gtk.Align.START)
+        scroller.set_child(body)
+
+        self.fav_head = Gtk.Label(label='In primo piano')
+        self.fav_head.add_css_class('koda-section')
+        self.fav_head.set_halign(Gtk.Align.START)
+        body.append(self.fav_head)
+
+        self.fav_scroll = Gtk.ScrolledWindow()
+        self.fav_scroll.set_policy(
+            Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self.fav_scroll.set_hexpand(True)
+        self.fav_scroll.add_css_class('koda-favscroll')
+        body.append(self.fav_scroll)
+
+        self.fav_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        self.fav_row.set_valign(Gtk.Align.START)
+        self.fav_scroll.set_child(self.fav_row)
+
+        self.all_head = Gtk.Label(label='Tutte le applicazioni')
+        self.all_head.add_css_class('koda-section')
+        self.all_head.set_halign(Gtk.Align.START)
+        body.append(self.all_head)
+
+        self.flow = Gtk.FlowBox()
+        self.flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.flow.set_homogeneous(True)
+        self.flow.set_column_spacing(8)
+        self.flow.set_row_spacing(10)
+        self.flow.set_min_children_per_line(3)
+        self.flow.set_max_children_per_line(10)
+        self.flow.set_halign(Gtk.Align.FILL)
+        self.flow.set_valign(Gtk.Align.START)
+        self.flow.set_hexpand(True)
+        self.flow.set_can_focus(False)
+        body.append(self.flow)
+
+        self.empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.empty.set_halign(Gtk.Align.CENTER)
+        self.empty.set_valign(Gtk.Align.CENTER)
+        self.empty.set_vexpand(True)
+        self.empty.set_hexpand(True)
+        icon = Gtk.Image.new_from_icon_name('system-search-symbolic')
+        icon.set_pixel_size(56)
+        icon.add_css_class('koda-empty-icon')
+        self.empty.append(icon)
+        title = Gtk.Label(label='Nessuna app trovata')
+        title.add_css_class('koda-empty-title')
+        self.empty.append(title)
+        hint = Gtk.Label(label='Prova con un altro nome.')
+        hint.add_css_class('koda-empty-hint')
+        self.empty.append(hint)
+        self.empty.set_visible(False)
+        self.content.append(self.empty)
+
+    def _build_topbar(self):
+        bar = Gtk.CenterBox()
+        bar.add_css_class('koda-topbar')
+
+        brand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9)
+        brand.set_valign(Gtk.Align.CENTER)
+        mark = logo_image(30)
+        if mark is not None:
+            chip = Gtk.Box()
+            chip.add_css_class('koda-logo-chip')
+            chip.set_valign(Gtk.Align.CENTER)
+            chip.set_halign(Gtk.Align.CENTER)
+            chip.append(mark)
+            brand.append(chip)
+        name = Gtk.Label(label='KodaOS')
+        name.add_css_class('koda-brand-name')
+        name.set_valign(Gtk.Align.CENTER)
+        brand.append(name)
+        chip = Gtk.Label(label='Applicazioni')
+        chip.add_css_class('koda-chip')
+        chip.set_valign(Gtk.Align.CENTER)
+        brand.append(chip)
+        bar.set_start_widget(brand)
+
+        self.search = Gtk.SearchEntry()
+        self.search.add_css_class('koda-search')
+        self.search.set_placeholder_text('Cerca un’applicazione')
+        self.search.set_size_request(440, -1)
+        self.search.set_halign(Gtk.Align.CENTER)
+        self.search.connect('search-changed', lambda *_: self.apply_filter())
+        bar.set_center_widget(self.search)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        actions.set_valign(Gtk.Align.CENTER)
+
+        close = Gtk.Button()
+        close.add_css_class('koda-close')
+        close.set_tooltip_text('Chiudi')
+        close.set_child(Gtk.Image.new_from_icon_name('window-close-symbolic'))
+        close.connect('clicked', lambda *_: self.close_window())
+        actions.append(close)
+        bar.set_end_widget(actions)
+        return bar
+
+    # -- app ----------------------------------------------------------------
+    def _load_apps(self):
+        try:
+            infos = Gio.AppInfo.get_all()
+        except Exception:
+            infos = []
+        seen = set()
+        apps = []
+        for info in infos:
+            if not isinstance(info, Gio.DesktopAppInfo):
+                continue
+            try:
+                if not info.should_show():
+                    continue
+                if info.get_nodisplay() or info.get_is_hidden():
+                    continue
+                if info.get_id() == APP_ID + '.desktop':
+                    continue
+                # Una sola app Impostazioni: quella KodaOS. Il Centro di
+                # controllo GNOME resta raggiungibile dai pannelli interni.
+                if info.get_id() in ('org.gnome.Settings.desktop',
+                                     'gnome-control-center.desktop',
+                                     'systemsettings.desktop'):
+                    continue
+                name = info.get_display_name() or info.get_name()
+                if not name:
+                    continue
+                key = info.get_id() or name
+                if key in seen:
+                    continue
+                seen.add(key)
+                apps.append(info)
+            except Exception:
+                continue
+        apps.sort(key=sort_key)
+        self.apps = apps
+
+        for info in apps:
+            tile = AppTile(info, self)
+            self.flow.append(tile)
+            self.rows.append((info, tile))
+
+    def _rebuild_favorites(self):
+        while True:
+            child = self.fav_row.get_first_child()
+            if child is None:
+                break
+            self.fav_row.remove(child)
+
+        favs = []
+        if self.shell is not None:
+            try:
+                favs = self.shell.get_strv('favorite-apps')
+            except Exception:
+                favs = []
+
+        by_id = {}
+        for info, _tile in self.rows:
+            try:
+                app_id = info.get_id()
+            except Exception:
+                app_id = None
+            if app_id:
+                by_id[app_id] = info
+
+        added = set()
+        for fav_id in favs:
+            if not fav_id or fav_id in added:
+                continue
+            info = by_id.get(fav_id)
+            if info is None:
+                try:
+                    candidate = Gio.DesktopAppInfo.new(fav_id)
+                except Exception:
+                    candidate = None
+                if candidate is not None:
+                    try:
+                        if candidate.should_show():
+                            info = candidate
+                    except Exception:
+                        info = None
+            if info is None:
+                continue
+            added.add(fav_id)
+            try:
+                self.fav_row.append(AppTile(info, self, compact=True))
+            except Exception:
+                continue
+
+        visible = bool(added)
+        self.has_favorites = visible
+        try:
+            searching = bool((self.search.get_text() or '').strip())
+        except Exception:
+            searching = False
+        show = visible and not searching
+        self.fav_head.set_visible(show)
+        self.fav_scroll.set_visible(show)
+
+    # -- filtro -------------------------------------------------------------
+    def apply_filter(self):
+        query = ''
+        try:
+            query = (self.search.get_text() or '').strip().casefold()
+        except Exception:
+            query = ''
+        self.matches = []
+        for info, tile in self.rows:
+            ok = True
+            if query:
+                ok = False
+                for getter in ('get_name', 'get_display_name', 'get_generic_name'):
+                    try:
+                        value = getattr(info, getter)() or ''
+                    except Exception:
+                        value = ''
+                    if query in value.casefold():
+                        ok = True
+                        break
+            tile.set_visible(ok)
+            if ok:
+                self.matches.append(tile)
+
+        has_matches = bool(self.matches)
+        self.flow.set_visible(has_matches)
+        self.all_head.set_visible(has_matches)
+        self.scroller.set_visible(has_matches)
+        self.empty.set_visible(not has_matches)
+
+        searching = bool(query)
+        show_favs = self.has_favorites and not searching
+        self.fav_head.set_visible(show_favs)
+        self.fav_scroll.set_visible(show_favs)
+
+    # -- tema ---------------------------------------------------------------
+    def apply_theme(self):
+        self.dark = self._detect_dark()
+        for cls in ('dark', 'light'):
+            self.remove_css_class(cls)
+        self.add_css_class('dark' if self.dark else 'light')
+
+        for info, tile in self.rows:
+            tile.dark = self.dark
+            tile._apply_hover()
+        child = self.fav_row.get_first_child()
+        while child is not None:
+            if isinstance(child, AppTile):
+                child.dark = self.dark
+                child._apply_hover()
+            child = child.get_next_sibling()
+
+    # -- azioni -------------------------------------------------------------
+    def launch(self, info):
+        try:
+            info.launch([], None)
+        except Exception:
+            self.toast('Non riesco ad avviare questa app')
+            return
+        self.close_window()
+
+    def launch_first(self):
+        if self.matches:
+            self.launch(self.matches[0].info)
+
+    def add_to_desktop(self, info):
+        try:
+            source = info.get_filename()
+        except Exception:
+            source = None
+        if not source or not os.path.isfile(source):
+            self.toast('File .desktop non trovato')
+            return
+        folder = desktop_dir()
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except Exception:
+            self.toast('Non riesco a creare la cartella Desktop')
+            return
+        destination = os.path.join(folder, os.path.basename(source))
+        if os.path.abspath(destination) == os.path.abspath(source):
+            self.toast('È già sul desktop')
+            return
+        if os.path.exists(destination):
+            self.toast('C’è già sul desktop')
+            return
+        try:
+            shutil.copy2(source, destination)
+            os.chmod(destination, 0o755)
+            mark_trusted(destination)
+        except Exception:
+            self.toast('Non riesco ad aggiungerla al desktop')
+            return
+        self.toast('Aggiunta al desktop')
+
+    def toggle_favorite(self, info):
+        if self.shell is None:
+            self.toast('Non riesco a modificare il dock')
+            return
+        try:
+            app_id = info.get_id()
+        except Exception:
+            app_id = None
+        if not app_id:
+            self.toast('Non riesco a modificare il dock')
+            return
+        try:
+            favorites = list(self.shell.get_strv('favorite-apps'))
+        except Exception:
+            favorites = []
+        if app_id in favorites:
+            favorites = [item for item in favorites if item != app_id]
+            message = 'Rimossa dal dock'
+        else:
+            favorites.append(app_id)
+            message = 'Aggiunta al dock'
+        try:
+            self.shell.set_strv('favorite-apps', favorites)
+            Gio.Settings.sync()
+        except Exception:
+            self.toast('Non riesco a modificare il dock')
+            return
+        self._rebuild_favorites()
+        self.toast(message)
+
+    # -- menu contestuale ---------------------------------------------------
+    def show_menu(self, tile, x, y):
+        self._close_menu()
+        menu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        menu.add_css_class('koda-menu')
+
+        info = tile.info
+        favorite = False
+        if self.shell is not None:
+            try:
+                favorite = info.get_id() in self.shell.get_strv('favorite-apps')
+            except Exception:
+                favorite = False
+
+        self._menu_item(menu, 'media-playback-start-symbolic', 'Apri',
+                        lambda *_: self._menu_launch(tile))
+        self._menu_item(menu, 'user-desktop-symbolic', 'Aggiungi al desktop',
+                        lambda *_: self._menu_desktop(info))
+        if favorite:
+            self._menu_item(menu, 'non-starred-symbolic', 'Rimuovi dal dock',
+                            lambda *_: self._menu_dock(info))
+        else:
+            self._menu_item(menu, 'starred-symbolic', 'Aggiungi al dock',
+                            lambda *_: self._menu_dock(info))
+
+        popover = Gtk.Popover()
+        popover.add_css_class('koda-menu-pop')
+        popover.add_css_class('dark' if self.dark else 'light')
+        popover.set_has_arrow(False)
+        popover.set_autohide(True)
+        popover.set_child(menu)
+        popover.set_parent(tile)
+        popover.connect('closed', self._menu_closed)
+        self._popover = popover
+        try:
+            rect = Gdk.Rectangle()
+            rect.x = int(x)
+            rect.y = int(y)
+            rect.width = 1
+            rect.height = 1
+            popover.set_pointing_to(rect)
+        except Exception:
+            pass
+        popover.popup()
+
+    def _menu_item(self, menu, icon_name, text, callback):
+        button = Gtk.Button()
+        button.add_css_class('flat')
+        button.set_halign(Gtk.Align.FILL)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        icon = Gtk.Image.new_from_icon_name(icon_name)
+        icon.set_pixel_size(16)
+        row.append(icon)
+        label = Gtk.Label(label=text)
+        label.set_halign(Gtk.Align.START)
+        label.set_hexpand(True)
+        label.set_xalign(0.0)
+        row.append(label)
+        button.set_child(row)
+        button.connect('clicked', callback)
+        menu.append(button)
+
+    def _menu_launch(self, tile):
+        self._close_menu()
+        self.launch(tile.info)
+
+    def _menu_desktop(self, info):
+        self._close_menu()
+        self.add_to_desktop(info)
+
+    def _menu_dock(self, info):
+        self._close_menu()
+        self.toggle_favorite(info)
+
+    def _menu_closed(self, popover, *_args):
+        if self._popover is popover:
+            self._popover = None
+        try:
+            popover.unparent()
+        except Exception:
+            pass
+
+    def _close_menu(self):
+        popover = self._popover
+        if popover is None:
+            return
+        self._popover = None
+        try:
+            popover.popdown()
+        except Exception:
+            pass
+
+    # -- tastiera e chiusura ------------------------------------------------
+    def _on_key(self, _controller, keyval, _keycode, state):
+        if keyval == Gdk.KEY_Escape:
+            if self._popover is not None:
+                self._close_menu()
+                return True
+            self.close_window()
+            return True
+        if (state & Gdk.ModifierType.CONTROL_MASK) and keyval in (Gdk.KEY_f, Gdk.KEY_F):
+            try:
+                self.search.grab_focus()
+                self.search.select_region(0, -1)
+            except Exception:
+                pass
+            return True
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            if self._popover is not None:
+                return False
+            focus = self.get_focus()
+            if isinstance(focus, AppTile) or self._focus_in_search():
+                self.launch_first()
+                return True
+        return False
+
+    def _focus_in_search(self):
+        node = self.get_focus()
+        while node is not None:
+            if node is self.search:
+                return True
+            try:
+                node = node.get_parent()
+            except Exception:
+                return False
+        return False
+
+    def _focus_search(self):
+        try:
+            self.search.grab_focus()
+        except Exception:
+            pass
+        return False
+
+    def close_window(self):
+        self._close_menu()
+        self.close()
+
+    def _on_close_request(self, *_args):
+        GLib.idle_add(self._quit)
+        return False
+
+    def _quit(self):
+        app = self.get_application()
+        if app is not None:
+            app.quit()
+        return False
+
+    # -- toast --------------------------------------------------------------
+    def toast(self, text):
+        try:
+            item = Adw.Toast.new(text)
+            item.set_timeout(2)
+            item.set_priority(Adw.ToastPriority.NORMAL)
+            self.toasts.add_toast(item)
+        except Exception:
+            pass
+
+
+class AppGrid(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID,
+                         flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.win = None
+
+    def do_activate(self):
+        if self.win is None:
+            self.win = AppGridWindow(self)
+            self.win.connect('destroy', self._on_destroy)
+        self.win.present()
+        try:
+            self.win.fullscreen()
+        except Exception:
+            pass
+
+    def _on_destroy(self, *_args):
+        self.win = None
+
+
+def main():
+    app = AppGrid()
+    return app.run(None)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
