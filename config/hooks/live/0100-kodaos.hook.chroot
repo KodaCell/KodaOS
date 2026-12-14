@@ -47,11 +47,15 @@ fi
 rm -f /usr/share/applications/gnome-online-accounts-panel.desktop
 
 # Una sola app Impostazioni (quella di KodaOS): via i duplicati
-# arrivati dai pacchetti GNOME e KDE.
+# arrivati dai pacchetti GNOME e KDE. La diversione impedisce a dpkg di
+# rimettere org.gnome.Settings.desktop quando aggiorna gnome-control-center.
 rm -f /usr/share/applications/systemsettings.desktop \
-      /usr/share/applications/kdesystemsettings.desktop \
-      /usr/share/applications/org.gnome.Settings.desktop \
-      /usr/share/applications/gnome-control-center.desktop
+      /usr/share/applications/kdesystemsettings.desktop
+for f in /usr/share/applications/org.gnome.Settings.desktop \
+         /usr/share/applications/gnome-control-center.desktop; do
+    dpkg-divert --local --rename --divert "$f.kodaos-disabled" --add "$f" >/dev/null 2>&1 || true
+    rm -f "$f"
+done
 
 # Avvio rapido: nessuna manutenzione pianificata durante il boot
 systemctl disable apt-daily.timer apt-daily-upgrade.timer man-db.timer \

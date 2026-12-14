@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 # KodaOS 1.0 — finestra "Riavvio necessario" dopo un aggiornamento.
 # Viene aperta da Impostazioni quando kodaos-update termina con il codice 10.
-# In una sessione live non c'e' countdown: le modifiche restano solo in RAM.
+# Sul sistema installato il riavvio e' automatico: le modifiche (anche un
+# kernel o una libreria nuovi) valgono solo dopo il riavvio. In una sessione
+# live non c'e' countdown: le modifiche restano solo in RAM e decide l'utente.
 import os
 import subprocess
 
@@ -11,7 +13,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gio, GLib, Gtk
 
 IS_LIVE = any(os.path.exists(p) for p in ('/run/live/medium', '/lib/live/mount/medium'))
-COUNT = 40
+COUNT = 10
 
 
 def reboot_now(*_args):
@@ -21,8 +23,17 @@ def reboot_now(*_args):
                       'org.freedesktop.login1.Manager', 'Reboot',
                       GLib.Variant('(b)', (False,)), None,
                       Gio.DBusCallFlags.NONE, 10000, None)
+        return
     except Exception:
-        subprocess.Popen(['systemctl', 'reboot'])
+        pass
+    for cmd in (['sudo', '-n', 'systemctl', 'reboot'],
+                ['systemctl', 'reboot'],
+                ['pkexec', 'systemctl', 'reboot']):
+        try:
+            subprocess.Popen(cmd)
+            return
+        except Exception:
+            pass
 
 
 class Prompt(Gtk.Application):
@@ -47,17 +58,18 @@ class Prompt(Gtk.Application):
             self.sub.set_text('Sessione live: al riavvio le modifiche non vengono '
                               'salvate. Riavvia comunque?')
         else:
-            self.sub.set_text('Il dispositivo si riavvierà tra %d secondi per '
-                              'applicare le modifiche.' % COUNT)
+            self.sub.set_text('KodaOS si riavvierà tra %d secondi per applicare '
+                              'le modifiche. I tuoi dati restano al loro posto.' % COUNT)
         box.append(self.sub)
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8,
                           halign=Gtk.Align.END, margin_top=6)
-        later = Gtk.Button(label='Più tardi')
-        later.connect('clicked', lambda *_: self._dismiss())
+        if IS_LIVE:
+            later = Gtk.Button(label='Più tardi')
+            later.connect('clicked', lambda *_: self._dismiss())
+            actions.append(later)
         now = Gtk.Button(label='Riavvia ora')
         now.add_css_class('suggested-action')
         now.connect('clicked', lambda *_: reboot_now())
-        actions.append(later)
         actions.append(now)
         box.append(actions)
         win.set_child(box)
@@ -70,8 +82,8 @@ class Prompt(Gtk.Application):
         if self.remaining <= 0:
             reboot_now()
             return GLib.SOURCE_REMOVE
-        self.sub.set_text('Il dispositivo si riavvierà tra %d secondi per '
-                          'applicare le modifiche.' % self.remaining)
+        self.sub.set_text('KodaOS si riavvierà tra %d secondi per applicare '
+                          'le modifiche. I tuoi dati restano al loro posto.' % self.remaining)
         return GLib.SOURCE_CONTINUE
 
     def _dismiss(self):

@@ -29,6 +29,11 @@ function userName() {
     return GLib.get_user_name();
 }
 
+function isLive() {
+    return GLib.file_test('/run/live/medium', GLib.FileTest.EXISTS) ||
+        GLib.file_test('/lib/live/mount/medium', GLib.FileTest.EXISTS);
+}
+
 export default class KodaMenuExtension extends Extension {
     enable() {
         this._iface = Gio.Settings.new(IFACE);
@@ -104,21 +109,27 @@ export default class KodaMenuExtension extends Extension {
         this._setupRestarts = 0;
         this._startupHandled = false;
         this._dockTimers = [];
-        this._setupWatchId = Gio.bus_watch_name(
-            Gio.BusType.SESSION, 'com.kodacell.Setup', Gio.BusNameWatcherFlags.NONE,
-            () => this._enterSetup(true), () => this._setupStopped());
+        this._setupWatchId = 0;
+        this._setupFallback = 0;
         this._setupOverviewId = Main.overview.connect('showing', () => {
             if (this._setupMode && !Main.layoutManager._startingUp)
                 Main.overview.hide();
         });
-        if (!GLib.file_test(this._doneFile(), GLib.FileTest.EXISTS)) {
-            this._enterSetup();
-            this._setupFallback = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 25, () => {
-                this._setupFallback = 0;
-                if (this._setupMode && !this._setupOwner)
-                    this._leaveSetup();
-                return GLib.SOURCE_REMOVE;
-            });
+        // In live la configurazione iniziale non esiste: niente attesa,
+        // pannello e dock restano visibili da subito.
+        if (!isLive()) {
+            this._setupWatchId = Gio.bus_watch_name(
+                Gio.BusType.SESSION, 'com.kodacell.Setup', Gio.BusNameWatcherFlags.NONE,
+                () => this._enterSetup(true), () => this._setupStopped());
+            if (!GLib.file_test(this._doneFile(), GLib.FileTest.EXISTS)) {
+                this._enterSetup();
+                this._setupFallback = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 25, () => {
+                    this._setupFallback = 0;
+                    if (this._setupMode && !this._setupOwner)
+                        this._leaveSetup();
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
         }
 
         // Nascondere la panoramica durante l'animazione di avvio del compositor
@@ -272,6 +283,10 @@ export default class KodaMenuExtension extends Extension {
     }
 
     _setupStopped() {
+        if (isLive()) {
+            this._leaveSetup();
+            return;
+        }
         if (GLib.file_test(this._doneFile(), GLib.FileTest.EXISTS) ||
             this._setupRestarts >= 2) {
             this._leaveSetup();
@@ -344,12 +359,15 @@ export default class KodaMenuExtension extends Extension {
         this._addItem('application-x-executable-symbolic', 'App Windows', () => {
             this._spawn('/usr/local/bin/kodaos-windows');
         });
-        this._addItem('system-software-install-symbolic', 'Installa KodaOS su disco', () => {
-            this._spawn('/usr/local/bin/kodaos-install');
-        });
-        this._addItem('preferences-desktop-symbolic', 'Configurazione iniziale', () => {
-            this._spawn('/usr/local/bin/kodaos-setup');
-        });
+        if (isLive()) {
+            this._addItem('system-software-install-symbolic', 'Installa KodaOS su disco', () => {
+                this._spawn('/usr/local/bin/kodaos-install');
+            });
+        } else {
+            this._addItem('preferences-desktop-symbolic', 'Configurazione iniziale', () => {
+                this._spawn('/usr/local/bin/kodaos-setup');
+            });
+        }
 
         this._themeItem = this._addItem('weather-clear-night-symbolic', this._themeLabel(), () => {
             this._toggleTheme();

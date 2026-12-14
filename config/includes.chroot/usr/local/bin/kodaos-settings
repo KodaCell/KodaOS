@@ -1754,7 +1754,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         body.append(card)
         hint = Gtk.Label(label='I due canali sono indipendenti: gli aggiornamenti Debian non '
                                'toccano KodaOS e viceversa. Lo spazio personale non viene mai cancellato. '
-                               'Al termine KodaOS chiede il riavvio per applicare le modifiche.',
+                               'Al termine KodaOS si riavvia da solo per applicare le modifiche.',
                          xalign=0, wrap=True)
         hint.add_css_class('koda-hint')
         body.append(hint)
@@ -1785,9 +1785,9 @@ class SettingsWindow(Adw.ApplicationWindow):
         title = ('KodaOS — aggiornamenti KodaOS' if channel == 'koda'
                  else 'KodaOS — aggiornamenti Debian')
         self._spawn('gnome-terminal --title "%s" -- bash -c '
-                    '"sudo /usr/local/bin/kodaos-update apply-%s; rc=$?; '
+                    '\'sudo /usr/local/bin/kodaos-update apply-%s; rc=$?; '
                     'if [ $rc -eq 10 ]; then /usr/local/bin/kodaos-reboot-prompt; fi; '
-                    'echo; echo Premi Invio per chiudere; read"'
+                    'if [ $rc -ne 0 ]; then echo; echo Premi Invio per chiudere; read; fi\''
                     % (title, channel))
 
     def _confirm_system_action(self, action):

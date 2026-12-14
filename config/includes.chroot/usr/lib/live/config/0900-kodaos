@@ -10,6 +10,13 @@ Init ()
 Config ()
 {
 	/usr/local/sbin/kodaos-live-user koda || true
+	if [ -d /run/live/medium ] || [ -d /lib/live/mount/medium ]; then
+		# In live la configurazione iniziale non esiste: nessuna app nel menu.
+		rm -f /usr/share/applications/kodaos-setup.desktop
+		if command -v update-desktop-database >/dev/null 2>&1; then
+			update-desktop-database -q /usr/share/applications 2>/dev/null || true
+		fi
+	fi
 }
 
 Cmdline

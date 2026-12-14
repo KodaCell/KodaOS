@@ -7,13 +7,14 @@
 
 A privacy-first desktop Linux distribution based on **Debian 13 (trixie)** with **GNOME 48**. Zero telemetry, zero analytics, no account required. Free software under GPL with public sources.
 
-KodaOS is the main product of **KodaCell**, an independent software project founded by Lorenzo Valente. Commercial name: **KodaOS 1.0**. Current technical version: **1.0.3**.
+KodaOS is the main product of **KodaCell**, an independent software project founded by Lorenzo Valente. Commercial name: **KodaOS 1.0**. Current technical version: **1.0.4**.
 
 - Website: https://kodacell.vercel.app
 - Coming from Windows? Migration guide: https://kodacell.vercel.app/windows-to-linux
 - Contact: kodacell.info@gmail.com
 
 ![KodaOS desktop](assets/shot-desktop.png)
+![KodaOS settings](assets/shot-settings.png)
 ![KodaOS guided setup](assets/shot-oobe.png)
 
 
@@ -26,6 +27,9 @@ KodaOS is the main product of **KodaCell**, an independent software project foun
 - **Five dock layouts:** bottom, left, right, compact, smart.
 - **KodaGuard** app included.
 - **Two-channel updates:** Debian for the system, KodaCell for its own components. Updates do **not** touch personal files.
+- **Boot menu:** when starting from the USB stick, KodaOS waits for your choice: start the live session or install to disk.
+- **One Settings app:** KodaOS Settings is the only settings app; the Debian/GNOME Settings app is removed and stays removed after updates.
+- **Auto-reboot updates:** on the installed system, after a KodaOS or Debian update the PC reboots automatically (10-second countdown) and comes back with the update applied, without losing personal files.
 - **Preinstalled:** Firefox ESR, LibreOffice, file manager, terminal.
 - **Free software, GPL, public sources.**
 
@@ -44,32 +48,32 @@ KodaOS is the main product of **KodaCell**, an independent software project foun
 
 Hybrid BIOS+UEFI ISO, 2.87 GB (2,874,736,640 bytes):
 
-https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.3.iso
+https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.4.iso
 
 ### 2. Verify SHA-256
 
 Expected:
 
 ```
-39b6239bc9fc9d28a38c54e2e04c6f34e7e2e3e78a867a3d43706fc26a312d2f
+941244fe8faf03476d166fc7858e16e1a8910f15a672283179e609a4aeda6e95
 ```
 
 Linux / macOS:
 
 ```bash
-sha256sum KodaOS-1.0.3.iso
+sha256sum KodaOS-1.0.4.iso
 ```
 
 Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\KodaOS-1.0.3.iso -Algorithm SHA256
+Get-FileHash .\KodaOS-1.0.4.iso -Algorithm SHA256
 ```
 
 Windows (cmd):
 
 ```bat
-certutil -hashfile KodaOS-1.0.3.iso SHA256
+certutil -hashfile KodaOS-1.0.4.iso SHA256
 ```
 
 If the hash does not match, do not use the file. Download again from the official link.
@@ -83,7 +87,7 @@ Use one of:
 - **dd** (Linux / macOS): replace `/dev/sdX` with your actual USB device. This erases the target drive.
 
 ```bash
-sudo dd if=KodaOS-1.0.3.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=KodaOS-1.0.4.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Warning: double-check the device name. Writing to the wrong device destroys data.
@@ -105,15 +109,15 @@ The channels are kept separate, and updates do not touch your personal files.
 
 KodaOS is free software under **GPL**. Public sources (tarball):
 
-https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.3-sorgenti.tar.gz
+https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.4-sorgenti.tar.gz
 
 You can inspect, build, and modify the sources. See the `LICENSE` file in this repo for the exact GPL terms.
 
 ## Links
 
 - Website: https://kodacell.vercel.app
-- ISO download: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.3.iso
-- Sources: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.3-sorgenti.tar.gz
+- ISO download: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.4.iso
+- Sources: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.4-sorgenti.tar.gz
 - YouTube: https://www.youtube.com/@kodacell
 - TikTok: https://www.tiktok.com/@kodacell_official
 - Windows to Linux guide: https://kodacell.vercel.app/windows-to-linux (Italian: https://kodacell.vercel.app/passare-da-windows-a-linux)
@@ -129,7 +133,7 @@ KodaOS is a small independent project, not a large team. Wine compatibility vari
 
 **KodaOS** è una distribuzione Linux desktop basata su **Debian 13 (trixie)** con **GNOME 48**. Zero telemetria, zero analytics, nessun account richiesto. Software libero GPL con sorgenti pubbliche.
 
-KodaOS è il prodotto principale di **KodaCell**, progetto software indipendente fondato da Lorenzo Valente. Nome commerciale: **KodaOS 1.0**. Versione tecnica corrente: **1.0.3**.
+KodaOS è il prodotto principale di **KodaCell**, progetto software indipendente fondato da Lorenzo Valente. Nome commerciale: **KodaOS 1.0**. Versione tecnica corrente: **1.0.4**.
 
 ### Caratteristiche
 
@@ -140,6 +144,9 @@ KodaOS è il prodotto principale di **KodaCell**, progetto software indipendente
 - Cinque layout del dock: basso, sinistra, destra, compatto, intelligente.
 - App **KodaGuard** inclusa.
 - Aggiornamenti su due canali separati: Debian per il sistema, KodaCell per i componenti propri. Non toccano i file personali.
+- Menu di avvio da chiavetta con scelta: sessione live o installazione su disco (nessun avvio automatico).
+- Una sola app Impostazioni: quella Debian/GNOME viene rimossa e resta rimossa anche dopo gli aggiornamenti.
+- Aggiornamenti con riavvio automatico: sul sistema installato, al termine di un aggiornamento KodaOS o Debian il PC si riavvia da solo (conto alla rovescia di 10 secondi) e torna con l'aggiornamento applicato, senza perdere i file personali.
 - Preinstallati: Firefox ESR, LibreOffice, file manager, terminale.
 
 ### Requisiti minimi
@@ -153,8 +160,8 @@ KodaOS è il prodotto principale di **KodaCell**, progetto software indipendente
 
 ### Avvio rapido
 
-1. Scarica la ISO ibrida BIOS+UEFI da 2,87 GB: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.3.iso
-2. Verifica lo SHA-256: `39b6239bc9fc9d28a38c54e2e04c6f34e7e2e3e78a867a3d43706fc26a312d2f` (`sha256sum KodaOS-1.0.3.iso` su Linux/macOS; `Get-FileHash .\KodaOS-1.0.3.iso -Algorithm SHA256` su PowerShell).
+1. Scarica la ISO ibrida BIOS+UEFI da 2,87 GB: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.4.iso
+2. Verifica lo SHA-256: `941244fe8faf03476d166fc7858e16e1a8910f15a672283179e609a4aeda6e95` (`sha256sum KodaOS-1.0.4.iso` su Linux/macOS; `Get-FileHash .\KodaOS-1.0.4.iso -Algorithm SHA256` su PowerShell).
 3. Scrivi la USB con Rufus, balenaEtcher o `dd` (sostituisci `/dev/sdX` con il dispositivo corretto; l'operazione cancella la chiavetta).
 4. Avvia da USB (BIOS o UEFI), prova la live o installa, segui la configurazione guidata in 11 passaggi. Minimo 20 GB di disco.
 
@@ -164,7 +171,7 @@ Due canali separati: Debian per il sistema, KodaCell per i componenti propri. I 
 
 ### Sorgenti e licenza
 
-Software libero GPL. Sorgenti pubbliche: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.3-sorgenti.tar.gz
+Software libero GPL. Sorgenti pubbliche: https://pub-ed2bdd355faa470a91cfe6fecccc8541.r2.dev/KodaOS-1.0.4-sorgenti.tar.gz
 
 ### Link
 

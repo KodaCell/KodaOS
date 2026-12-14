@@ -3,4 +3,8 @@
 if grep -qw 'kodaos.install=1' /proc/cmdline; then
     exec /usr/local/bin/kodaos-install
 fi
+# In live non c'e' configurazione iniziale: si va dritti al desktop.
+if [ -d /run/live/medium ] || [ -d /lib/live/mount/medium ]; then
+    exit 0
+fi
 exec /usr/local/bin/kodaos-setup --autostart
